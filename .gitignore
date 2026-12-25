@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+runs/
+.env
+data/natural_plan/*.json
+data/natural_plan/*.jsonl
+!data/natural_plan/README.md

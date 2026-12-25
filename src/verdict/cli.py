@@ -1,0 +1,184 @@
+"""Command-line interface for Verdict."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Callable, Optional
+
+import typer
+from dotenv import load_dotenv
+
+from verdict.agents.echo import EchoAgent
+from verdict.agents.llm import OpenAICompatibleAgent
+from verdict.compare import compare_runs, load_results, write_compare_markdown
+from verdict.html_report import write_compare_html, write_html
+from verdict.report import write_jsonl, write_markdown
+from verdict.runner import run_suite
+from verdict.schemas import RunResult
+from verdict.suites.echo import EchoSuite
+from verdict.suites.natural_plan import NaturalPlanSuite
+
+app = typer.Typer(
+    help="Verdict: a lightweight, local-first evaluation harness for LLM agents.",
+    add_completion=False,
+)
+
+
+@app.callback()
+def _main() -> None:
+    """Verdict command-line interface."""
+
+
+@app.command()
+def run(
+    suite: str = typer.Option("echo", help="Suite to run: echo or natural_plan."),
+    limit: Optional[int] = typer.Option(None, help="Maximum number of tasks to run."),
+    output: Path = typer.Option(Path("runs"), help="Directory for JSONL and Markdown reports."),
+    data_dir: Optional[Path] = typer.Option(
+        None,
+        help="Dataset directory for benchmark suites.",
+    ),
+    subset: str = typer.Option(
+        "meeting",
+        help="Natural Plan subset: meeting or calendar.",
+    ),
+    prompt_field: str = typer.Option(
+        "prompt_5shot",
+        help="Natural Plan prompt field: prompt_0shot or prompt_5shot.",
+    ),
+    stratify: bool = typer.Option(
+        False,
+        help="Sample evenly across num_people/num_days groups.",
+    ),
+    model: Optional[str] = typer.Option(None, help="Override the LLM model."),
+    max_tokens: int = typer.Option(1024, help="Maximum output tokens per task."),
+    temperature: float = typer.Option(0.0, help="Sampling temperature."),
+    concurrency: int = typer.Option(1, help="Maximum number of tasks to run concurrently."),
+    trials: int = typer.Option(1, help="Repeat each task N times for pass^k."),
+    dry_run: bool = typer.Option(
+        False,
+        help="Load tasks and print the first prompt without calling the LLM.",
+    ),
+) -> None:
+    """Run an evaluation suite and write reports."""
+    load_dotenv()
+
+    agent_factory: Callable[[], object]
+
+    if suite == "echo":
+        suite_obj = EchoSuite()
+        agent_factory = EchoAgent
+    elif suite == "natural_plan":
+        suite_obj = NaturalPlanSuite(
+            data_dir=data_dir,
+            subset=subset,
+            prompt_field=prompt_field,
+            stratify=stratify,
+        )
+        agent_factory = lambda: OpenAICompatibleAgent(
+            model=model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+    else:
+        raise typer.BadParameter(f"Unknown suite: {suite}")
+
+    if dry_run:
+        tasks = suite_obj.tasks(limit=limit)
+        typer.echo(f"Loaded {len(tasks)} task(s) from suite '{suite_obj.name}'")
+        if tasks:
+            typer.echo(str(tasks[0].input.get("prompt", ""))[:1500])
+        return
+
+    agent = agent_factory()
+
+    results = asyncio.run(
+        run_suite(
+            suite_obj,
+            agent,
+            limit=limit,
+            concurrency=concurrency,
+            trials=trials,
+        )
+    )
+
+    output.mkdir(parents=True, exist_ok=True)
+    jsonl_path = write_jsonl(results, output / "results.jsonl")
+    markdown_path = write_markdown(results, output / "report.md")
+    html_path = write_html(results, output / "report.html")
+
+    typer.echo(f"Wrote {jsonl_path}")
+    typer.echo(f"Wrote {markdown_path}")
+    typer.echo(f"Wrote {html_path}")
+    typer.echo(markdown_path.read_text(encoding="utf-8"))
+
+
+@app.command()
+def report(
+    input: Path = typer.Option(..., help="JSONL file written by `verdict run`."),
+    output: Path = typer.Option(Path("runs"), help="Directory for the Markdown report."),
+) -> None:
+    """Regenerate Markdown and HTML reports from an existing JSONL run."""
+    results = [
+        RunResult.model_validate_json(line)
+        for line in input.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+    output.mkdir(parents=True, exist_ok=True)
+    markdown_path = write_markdown(results, output / "report.md")
+    html_path = write_html(results, output / "report.html")
+
+    typer.echo(f"Wrote {markdown_path}")
+    typer.echo(f"Wrote {html_path}")
+    typer.echo(markdown_path.read_text(encoding="utf-8"))
+
+
+@app.command()
+def compare(
+    baseline: Path = typer.Option(..., exists=True, dir_okay=False, help="Baseline JSONL."),
+    candidate: Path = typer.Option(..., exists=True, dir_okay=False, help="Candidate JSONL."),
+    output: Path = typer.Option(Path("runs/compare"), help="Directory for comparison reports."),
+    fail_on_regression: bool = typer.Option(
+        False,
+        "--fail-on-regression",
+        help="Exit with code 1 when any task regresses.",
+    ),
+) -> None:
+    """Compare two runs and report metric and task-level changes."""
+    baseline_results = load_results(baseline)
+    candidate_results = load_results(candidate)
+
+    report = compare_runs(
+        baseline_results,
+        candidate_results,
+        baseline_label=str(baseline),
+        candidate_label=str(candidate),
+    )
+
+    output.mkdir(parents=True, exist_ok=True)
+    json_path = output / "compare.json"
+    markdown_path = output / "compare.md"
+    html_path = output / "compare.html"
+
+    json_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    write_compare_markdown(report, markdown_path)
+    write_compare_html(
+        report,
+        html_path,
+        baseline_results=baseline_results,
+        candidate_results=candidate_results,
+    )
+
+    typer.echo(f"Wrote {json_path}")
+    typer.echo(f"Wrote {markdown_path}")
+    typer.echo(f"Wrote {html_path}")
+    typer.echo(markdown_path.read_text(encoding="utf-8"))
+
+    if fail_on_regression and report.regressions:
+        raise typer.Exit(code=1)
+
+
+if __name__ == "__main__":
+    app()
