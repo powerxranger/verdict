@@ -216,3 +216,33 @@ def test_cli_compare_writes_html_and_gates_on_regression(tmp_path: Path) -> None
     assert (out / "compare.md").exists()
     assert (out / "compare.html").exists()
     assert "Regression detected" in (out / "compare.html").read_text(encoding="utf-8")
+
+
+def test_cli_compare_accepts_display_labels(tmp_path: Path) -> None:
+    baseline_path = write_jsonl([_result("a")], tmp_path / "baseline.jsonl")
+    candidate_path = write_jsonl([_result("a")], tmp_path / "candidate.jsonl")
+    out = tmp_path / "compare"
+
+    runner = CliRunner()
+    result = runner.invoke(
+        app,
+        [
+            "compare",
+            "--baseline",
+            str(baseline_path),
+            "--candidate",
+            str(candidate_path),
+            "--baseline-label",
+            "production prompt",
+            "--candidate-label",
+            "new prompt",
+            "--output",
+            str(out),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    text = (out / "compare.html").read_text(encoding="utf-8")
+    assert "production prompt" in text
+    assert "new prompt" in text
+    assert "No regressions" in text

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Verdict">
+<title>Verdict - evals for LLM agents</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --accent: #4f46e5;
+  --accent-soft: #eef2ff;
+  --green: #047857;
+  --green-soft: #ecfdf5;
+  --green-border: #a7f3d0;
+  --red: #b91c1c;
+  --red-soft: #fef2f2;
+  --red-border: #fecaca;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --amber-border: #fde68a;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #0f172a;
+    --ink: #e5e7eb;
+    --muted: #94a3b8;
+    --border: #1f2937;
+    --accent: #818cf8;
+    --accent-soft: #1e1b4b;
+    --green: #34d399;
+    --green-soft: #052e2b;
+    --green-border: #065f46;
+    --red: #f87171;
+    --red-soft: #3b0a0a;
+    --red-border: #7f1d1d;
+    --amber: #fbbf24;
+    --amber-soft: #3b2404;
+    --amber-border: #78350f;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.1em 0.4em;
+  word-break: break-word;
+}
+.topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.topbar .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+.logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 800;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+main.wrap { padding-top: 32px; padding-bottom: 56px; }
+.hero { margin-bottom: 24px; }
+.hero h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.02em; line-height: 1.15; }
+.hero .meta { margin: 0; color: var(--muted); }
+.hero .meta code { color: var(--ink); }
+h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0 0 12px; }
+h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 18px 0 6px; }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+  margin-bottom: 20px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+.card .label { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.card .value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin-top: 4px; line-height: 1.15; }
+.card .value.good { color: var(--green); }
+.card .value.bad { color: var(--red); }
+.card .value.warn { color: var(--amber); }
+.card .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.banner {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 18px 22px;
+  margin-bottom: 20px;
+}
+.banner.pass { background: var(--green-soft); border-color: var(--green-border); }
+.banner.fail { background: var(--red-soft); border-color: var(--red-border); }
+.banner .banner-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.banner.pass .banner-title { color: var(--green); }
+.banner.fail .banner-title { color: var(--red); }
+.banner .banner-sub { color: var(--muted); margin-top: 2px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th {
+  text-align: left;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--surface-2); }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--muted); }
+.rate { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ci { color: var(--muted); font-size: 12px; margin-left: 6px; white-space: nowrap; }
+.bar { height: 4px; border-radius: 999px; background: var(--border); margin-top: 5px; overflow: hidden; min-width: 90px; }
+.bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.bar.good span { background: var(--green); }
+.bar.bad span { background: var(--red); }
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.badge.pass { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+.badge.fail { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
+.badge.neutral { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+.badge.warn { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.badges { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.delta-up { color: var(--green); font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta-down { color: var(--red); font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta-flat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.task-id { font-family: var(--mono); font-size: 0.86em; font-weight: 600; word-break: break-all; }
+details.trace {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  margin-bottom: 10px;
+}
+details.trace > summary {
+  cursor: pointer;
+  padding: 11px 14px;
+  font-weight: 600;
+  user-select: none;
+}
+details.trace[open] > summary { border-bottom: 1px solid var(--border); }
+details.trace > summary:hover { background: var(--surface-2); border-radius: 10px; }
+.trace-body { padding: 4px 16px 18px; }
+details.nested { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; background: var(--surface-2); }
+details.nested > summary { cursor: pointer; padding: 9px 0; font-weight: 600; font-size: 13px; color: var(--muted); }
+details.nested > pre { margin: 0 0 12px; }
+pre.code {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  max-height: 340px;
+}
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.side { min-width: 0; }
+.compact code { white-space: nowrap; }
+.metric-detail { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-word; }
+.side-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 0 6px; }
+.side-title .badge { margin-left: 6px; text-transform: none; letter-spacing: 0; }
+ul.plain { margin: 0; padding-left: 18px; }
+ul.plain li { margin: 3px 0; }
+.empty { color: var(--muted); margin: 0; }
+footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 28px; }
+@media (max-width: 760px) {
+  .wrap { padding: 0 16px; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 24px; }
+}
+@media print {
+  body { background: #ffffff; }
+  .topbar { position: static; }
+  .panel, .card, .banner { box-shadow: none; break-inside: avoid; }
+}
+
+.hero .lead { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0; }
+.hero .eyebrow {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+.hero h1 { font-size: 40px; margin-bottom: 12px; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.links { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+a.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--surface);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+a.link-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.link-title { font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.link-card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.link-cta { margin-top: auto; padding-top: 6px; color: var(--accent); font-weight: 600; font-size: 13.5px; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.feature h3 { font-size: 14px; margin: 0 0 4px; }
+.feature p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.flow {
+  font-family: var(--mono);
+  font-size: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 0 0 12px;
+}
+.note { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; }
+@media (max-width: 760px) { .hero h1 { font-size: 30px; } }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><div class="brand"><span class="logo">V</span> Verdict</div><span class="badge accent">Public demo</span></div></header>
+<main class="wrap">
+<section class="hero">
+<div class="eyebrow">Evaluation harness for LLM agents</div>
+<h1>pytest for LLM agents.</h1>
+<p class="lead">Verdict runs an agent against a suite of tasks, scores every trace with deterministic metrics, and tells you whether your last change made things better or worse. Every page linked here is a real, self-contained report generated by the CLI on the Google Natural Plan benchmark.</p>
+<div class="cta"><a class="btn primary" href="compare/regression.html">See a regression caught &rarr;</a><a class="btn" href="reports/meeting100.html">Open the 100-task run</a><a class="btn" href="#how">How it works</a></div>
+</section>
+<section class="cards" style="margin-top:28px"><div class="card"><div class="label">Meeting accuracy</div><div class="value">52.0%</div><div class="sub">100 stratified tasks &middot; 95% CI 42%-62%</div></div><div class="card"><div class="label">Meeting recall</div><div class="value">71.8%</div><div class="sub">valid meetings vs golden plan &middot; mean gap 1.8</div></div><div class="card"><div class="label">Calendar pass^3</div><div class="value">40.0%</div><div class="sub">5 tasks &times; 3 trials &middot; all trials pass</div></div><div class="card"><div class="label">Regressions flagged</div><div class="value bad">1</div><div class="sub">of 100 compared tasks</div></div></section>
+<section class="panel"><h2>Live reports</h2><div class="links"><a class="link-card" href="compare/regression.html"><div class="link-title">Regression report <span class="badge fail">1 regression</span></div><p>verdict compare diffed a 100-task baseline against a candidate with one flipped answer. It flagged the regressed task and lets you inspect both traces side by side.</p><span class="link-cta">Open compare report &rarr;</span></a><a class="link-card" href="reports/meeting100.html"><div class="link-title">Meeting planning <span class="badge accent">100 tasks</span></div><p>Google Natural Plan meeting planning, 10 stratified tasks per group from 1 to 10 people. Binary accuracy is 52.0%, but recall is 71.8%: the model usually builds a valid yet suboptimal schedule. The report breaks pass rate down by number of people.</p><span class="link-cta">Open run report &rarr;</span></a><a class="link-card" href="reports/calendar-pass3.html"><div class="link-title">Calendar scheduling <span class="badge accent">3 trials</span></div><p>5 calendar tasks repeated 3 times to measure pass^3 (40.0%) and per-task consistency, plus a hard-constraint validity metric that is independent of the golden answer.</p><span class="link-cta">Open run report &rarr;</span></a><a class="link-card" href="reports/echo.html"><div class="link-title">Harness self-check <span class="badge pass">100%</span></div><p>The deterministic echo suite verifies the runner, metrics, and reports end to end without spending tokens. It runs in CI on every pull request.</p><span class="link-cta">Open run report &rarr;</span></a></div></section>
+<section class="panel"><h2>What Verdict measures</h2><div class="features"><div class="feature"><h3>Official-style metrics</h3><p>Natural Plan uses the benchmark&#x27;s constraint validator, so a different valid schedule can earn the same score. Partial-credit recall and gap metrics expose progress the binary score hides.</p></div><div class="feature"><h3>Uncertainty, not just a number</h3><p>Every pass rate carries a 95% Wilson confidence interval. Repeated trials report pass^k, so flaky agents are visible instead of hidden behind a single average.</p></div><div class="feature"><h3>Regression detection</h3><p>verdict compare reports metric deltas, per-task regressions and improvements, and exits non-zero when any task regresses, which makes it a CI gate.</p></div><div class="feature"><h3>Self-contained reports</h3><p>Every report is a single HTML file with inline CSS and embedded JSON. No server, no database, works offline, and can be published as a static page.</p></div></div></section>
+<section class="panel" id="how"><h2>How it works</h2>
+<pre class="flow">Task ──&gt; Agent ──&gt; Trace ──&gt; Suite.score() ──&gt; MetricResult ──&gt; RunResult</pre>
+<pre class="flow">uv run verdict run --suite natural_plan --subset meeting --limit 10 --stratify --output runs/meeting
+uv run verdict compare --baseline baseline.jsonl --candidate runs/meeting/results.jsonl --fail-on-regression</pre>
+<p class="note">One runner works for static benchmarks and multi-step agent traces; benchmark adapters live in <code>suites/</code> while the core stays generic. The GitHub Action in <code>.github/workflows/eval-gate.yml</code> runs unit tests, a deterministic self-check, and a live 10-task regression gate on every pull request.</p>
+</section>
+<footer>Generated offline by Verdict on 2026-12-25 13:29 UTC. Data is embedded in each report as JSON.</footer>
+</main>
+<script type="application/json" id="verdict-data">{"kind": "demo", "generated_at": "2026-12-25 13:29 UTC", "meeting100": {"tasks": 100, "meeting_accuracy": 0.52, "meeting_recall": 0.7184325396825396, "meeting_gap": 1.8}, "calendar_pass3": {"runs": 15, "k": 3, "pass_hat_k": 0.4, "calendar_accuracy": 0.4666666666666667, "calendar_constraints_valid": 0.6666666666666666}, "regression_demo": {"baseline": "meeting-100 baseline (deepseek-chat)", "candidate": "simulated regression (1 task flipped)", "regressions": 1, "improvements": 0, "unchanged": 99}}</script>
+</body>
+</html>

@@ -104,6 +104,28 @@ Every `verdict run` and `verdict report` writes a single self-contained
 Because it is a static file, `report.html` / `compare.html` can be published
 as-is on GitHub Pages or any static host for a public demo.
 
+Use `--baseline-label` / `--candidate-label` on `verdict compare` to give runs
+readable names in the reports instead of file paths.
+
+## Public demo
+
+A ready-to-publish static demo lives in [`docs/`](docs/index.html):
+
+- `docs/index.html` — landing page with headline numbers and links
+- `docs/compare/regression.html` — regression report with side-by-side traces
+- `docs/reports/meeting100.html` — 100-task meeting planning run
+- `docs/reports/calendar-pass3.html` — calendar run with pass^3 and trials
+- `docs/reports/echo.html` — deterministic harness self-check
+
+Rebuild it from the recorded runs in `runs/`:
+
+```bash
+uv run python scripts/build_demo.py
+```
+
+To publish with GitHub Pages, push the repository and set **Settings → Pages →
+Build and deployment → Source: Deploy from a branch → `main` / `/docs`**.
+
 ## CI gate
 
 The workflow at `.github/workflows/eval-gate.yml` runs on every pull request and
@@ -199,9 +221,11 @@ src/verdict/
     natural_plan.py   # official-style validators
 scripts/
   download_natural_plan.py
+  build_demo.py       # rebuild the static public demo under docs/
 ci/
   baseline/           # stored CI baselines for the 10-task stratified gates
   README.md
+docs/                 # static public demo (GitHub Pages ready)
 .github/
   workflows/
     eval-gate.yml     # tests + deterministic gate + live Natural Plan gate

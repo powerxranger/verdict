@@ -140,6 +140,14 @@ def compare(
     baseline: Path = typer.Option(..., exists=True, dir_okay=False, help="Baseline JSONL."),
     candidate: Path = typer.Option(..., exists=True, dir_okay=False, help="Candidate JSONL."),
     output: Path = typer.Option(Path("runs/compare"), help="Directory for comparison reports."),
+    baseline_label: Optional[str] = typer.Option(
+        None,
+        help="Display label for the baseline run (defaults to the file path).",
+    ),
+    candidate_label: Optional[str] = typer.Option(
+        None,
+        help="Display label for the candidate run (defaults to the file path).",
+    ),
     fail_on_regression: bool = typer.Option(
         False,
         "--fail-on-regression",
@@ -153,8 +161,8 @@ def compare(
     report = compare_runs(
         baseline_results,
         candidate_results,
-        baseline_label=str(baseline),
-        candidate_label=str(candidate),
+        baseline_label=baseline_label or str(baseline),
+        candidate_label=candidate_label or str(candidate),
     )
 
     output.mkdir(parents=True, exist_ok=True)

@@ -19,7 +19,7 @@ from verdict.metrics import result_passed
 from verdict.report import pass_hat_k, wilson_interval
 from verdict.schemas import RunResult
 
-_CSS = """
+BASE_CSS = """
 :root {
   --bg: #f5f6f8;
   --surface: #ffffff;
@@ -382,7 +382,7 @@ def _page(title: str, badge: str, body: list[str], payload: dict[str, Any]) -> s
             '<meta name="viewport" content="width=device-width, initial-scale=1">',
             '<meta name="generator" content="Verdict">',
             f"<title>{_esc(title)}</title>",
-            f"<style>{_CSS}</style>",
+            f"<style>{BASE_CSS}</style>",
             "</head>",
             "<body>",
             '<header class="topbar"><div class="wrap">'
