@@ -354,6 +354,18 @@ def _format_delta(value: float | None, suffix: str = "") -> str:
     return f"{value:+.1f}{suffix}"
 
 
+def _format_usd(value: float | None, *, signed: bool = False) -> str:
+    """Format USD amounts without collapsing sub-cent LLM costs to 0.0."""
+    if value is None:
+        return "-"
+    sign = "+" if signed and value > 0 else ""
+    magnitude = abs(value)
+    if magnitude == 0:
+        return f"{sign}0" if signed else "0"
+    decimals = 6 if magnitude < 0.01 else 4
+    return f"{sign}{value:.{decimals}f}"
+
+
 def _task_rate(change: TaskChange, side: str) -> str:
     passed = getattr(change, f"{side}_passed")
     runs = getattr(change, f"{side}_runs")
@@ -438,11 +450,11 @@ def write_compare_markdown(report: CompareReport, path: str | Path) -> Path:
         f"| Mean latency (ms) | {_format_value(cost.baseline_mean_latency_ms)} | "
         f"{_format_value(cost.candidate_mean_latency_ms)} | "
         f"{_format_delta(cost.latency_delta_ms)} |",
-        f"| Mean cost (USD) | {_format_value(cost.baseline_mean_cost_usd)} | "
-        f"{_format_value(cost.candidate_mean_cost_usd)} | "
-        f"{_format_delta(cost.cost_delta_usd)} |",
-        f"| Total cost (USD) | {_format_value(cost.baseline_total_cost_usd)} | "
-        f"{_format_value(cost.candidate_total_cost_usd)} | - |",
+        f"| Mean cost (USD) | {_format_usd(cost.baseline_mean_cost_usd)} | "
+        f"{_format_usd(cost.candidate_mean_cost_usd)} | "
+        f"{_format_usd(cost.cost_delta_usd, signed=True)} |",
+        f"| Total cost (USD) | {_format_usd(cost.baseline_total_cost_usd)} | "
+        f"{_format_usd(cost.candidate_total_cost_usd)} | - |",
     ]
 
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

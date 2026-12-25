@@ -103,6 +103,20 @@ def test_cost_and_latency_deltas() -> None:
     assert abs(cost.candidate_total_cost_usd - 0.02) < 1e-9
 
 
+def test_markdown_formats_sub_cent_costs(tmp_path) -> None:
+    baseline = [_result("a", cost_usd=0.000378)]
+    candidate = [_result("a", cost_usd=0.000400)]
+
+    report = compare_runs(baseline, candidate)
+    path = write_compare_markdown(report, tmp_path / "compare.md")
+    text = path.read_text(encoding="utf-8")
+
+    assert "0.000378" in text
+    assert "0.000400" in text
+    assert "+0.000022" in text
+    assert "| Mean cost (USD) | 0.0 |" not in text
+
+
 def test_markdown_report_contains_sections(tmp_path) -> None:
     baseline = [_result("a"), _result("b")]
     candidate = [_result("a", passed=False), _result("b")]

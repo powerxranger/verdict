@@ -295,7 +295,7 @@ def _usd(value: float | None) -> str:
     if value == 0:
         return "$0.00"
     if abs(value) < 0.01:
-        return f"${value:.4f}"
+        return f"${value:.6f}"
     return f"${value:,.2f}"
 
 
@@ -1078,7 +1078,7 @@ def render_compare_html(
             cost.baseline_mean_cost_usd,
             cost.candidate_mean_cost_usd,
             cost.cost_delta_usd,
-            lambda value: f"{value:.4f}",
+            lambda value: f"{value:.6f}" if abs(value) < 0.01 else f"{value:.4f}",
             " USD",
         ),
     ]
@@ -1152,12 +1152,12 @@ def render_compare_html(
         f'<td class="num">{_value(cost.candidate_mean_latency_ms, lambda v: f"{v:.1f}")}</td>'
         f"<td>{_format_signed(cost.latency_delta_ms, lambda v: f'{v:+.1f}')}</td></tr>"
         f"<tr><td>Mean cost (USD)</td>"
-        f'<td class="num">{_value(cost.baseline_mean_cost_usd, lambda v: f"{v:.4f}")}</td>'
-        f'<td class="num">{_value(cost.candidate_mean_cost_usd, lambda v: f"{v:.4f}")}</td>'
-        f"<td>{_format_signed(cost.cost_delta_usd, lambda v: f'{v:+.4f}')}</td></tr>"
+        f'<td class="num">{_usd(cost.baseline_mean_cost_usd).removeprefix("$")}</td>'
+        f'<td class="num">{_usd(cost.candidate_mean_cost_usd).removeprefix("$")}</td>'
+        f"<td>{_format_signed(cost.cost_delta_usd, lambda v: _usd(v) if v >= 0 else '-' + _usd(-v))}</td></tr>"
         f"<tr><td>Total cost (USD)</td>"
-        f'<td class="num">{_value(cost.baseline_total_cost_usd, lambda v: f"{v:.4f}")}</td>'
-        f'<td class="num">{_value(cost.candidate_total_cost_usd, lambda v: f"{v:.4f}")}</td>'
+        f'<td class="num">{_usd(cost.baseline_total_cost_usd).removeprefix("$")}</td>'
+        f'<td class="num">{_usd(cost.candidate_total_cost_usd).removeprefix("$")}</td>'
         '<td class="num"><span class="muted">-</span></td></tr>'
         "</tbody></table></div></section>"
     )
