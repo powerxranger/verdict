@@ -1,0 +1,11 @@
+{
+  "_comment": "EXAMPLE ONLY. Copy this file to human_labels.json, replace the numbers with your own 1-5 ratings from the label sheet, then run: uv run verdict calibrate --labels data/roamly/human_labels.json --predictions runs/roamly-11-judged/results.jsonl --output runs/roamly-11-calibration",
+  "tokyo-kyoto-7d": 4,
+  "portugal-10d": 4,
+  "iceland-ring-road-6d": 3,
+  "rome-weekend-3d": 4,
+  "delhi-jaipur-4d": 4,
+  "bali-honeymoon-8d": 4,
+  "nyc-first-trip-5d": 4,
+  "paris-family-5d": 4
+}

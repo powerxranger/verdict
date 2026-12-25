@@ -29,6 +29,7 @@ MEETING_RUN = RUNS / "meeting100-stratified" / "results.jsonl"
 CALENDAR_RUN = RUNS / "calendar5-pass3" / "results.jsonl"
 ECHO_RUN = RUNS / "echo" / "results.jsonl"
 CANDIDATE_RUN = RUNS / "candidate-regression.jsonl"
+ROAMLY_RUN = RUNS / "roamly-11-judged" / "results.jsonl"
 
 LANDING_CSS = """
 .hero .lead { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0; }
@@ -60,6 +61,7 @@ LANDING_CSS = """
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
 .btn.primary:hover { filter: brightness(1.08); }
 .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.lead-small { color: var(--muted); margin: 0 0 14px; font-size: 14px; max-width: 780px; }
 a.link-card {
   display: flex;
   flex-direction: column;
@@ -128,6 +130,7 @@ def _landing_html(
     meeting: list[RunResult],
     calendar: list[RunResult],
     compare_report: Any,
+    roamly: list[RunResult] | None = None,
 ) -> str:
     acc_passed, acc_scored, _ = _metric_stats(meeting, "meeting_accuracy")
     _, _, recall = _metric_stats(meeting, "meeting_recall")
@@ -144,6 +147,26 @@ def _landing_html(
     )
 
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    roamly = roamly or []
+    plan_results = [
+        result
+        for result in roamly
+        if isinstance(result.trace.output, dict)
+        and isinstance(result.trace.output.get("plan"), dict)
+    ]
+    struct_passed = sum(
+        1
+        for result in plan_results
+        if all(
+            m.passed is not False
+            for m in result.metrics
+            if m.name != "plan_quality" and not m.name.startswith("judge_")
+        )
+    )
+    pq_passed, pq_scored, pq_mean_score = _metric_stats(roamly, "plan_quality")
+    pq_mean_5 = (pq_mean_score or 0.0) * 5.0
+    plan_steps = len(plan_results[0].trace.steps) if plan_results else 0
 
     payload = {
         "kind": "demo",
@@ -169,6 +192,15 @@ def _landing_html(
             "regressions": compare_report.regressions,
             "improvements": compare_report.improvements,
             "unchanged": compare_report.unchanged,
+        },
+        "roamly": {
+            "runs": len(roamly),
+            "plan_tasks": len(plan_results),
+            "structural_checks_passed": struct_passed,
+            "judge_pass": pq_passed,
+            "judge_scored": pq_scored,
+            "judge_mean_5": pq_mean_5,
+            "steps_per_plan": plan_steps,
         },
     }
 
@@ -201,6 +233,22 @@ def _landing_html(
             "bad",
         ),
     ]
+
+    if roamly:
+        cards += [
+            (
+                "Roamly plan checks",
+                f"{struct_passed}/{len(plan_results)}",
+                "own travel planner · structural checks",
+                "good" if plan_results and struct_passed == len(plan_results) else "",
+            ),
+            (
+                "Roamly judge quality",
+                f"{pq_mean_5:.2f}/5",
+                f"{pq_passed}/{pq_scored} plans pass the 3.5 threshold",
+                "good" if pq_scored and pq_passed / pq_scored >= 0.5 else "",
+            ),
+        ]
     cards_html = "".join(
         f'<div class="card"><div class="label">{esc(label)}</div>'
         f'<div class="value{" " + tone if tone else ""}">{value}</div>'
@@ -278,6 +326,25 @@ def _landing_html(
         for title, body in features
     )
 
+    roamly_panel = ""
+    if roamly and plan_results:
+        roamly_panel = (
+            '<section class="panel"><h2>Roamly AI: evaluating my own agent</h2>'
+            '<p class="lead-small">Verdict calls my other project, a live LangGraph travel '
+            "planner, over its HTTP API and records each graph node as a trace step. "
+            "Deterministic checks cover routing, day count, destinations, and plan sections; "
+            "an LLM judge with a fixed rubric rates open-ended quality.</p>"
+            '<a class="link-card" href="reports/roamly-11.html">'
+            '<div class="link-title">Roamly AI run report '
+            f'<span class="badge pass">{struct_passed}/{len(plan_results)} plans pass checks</span> '
+            f'<span class="badge accent">judge {pq_passed}/{pq_scored} at 3.5+</span></div>'
+            f"<p>{len(roamly)} live tasks: {len(plan_results)} full plan requests plus off-topic, "
+            "travel-advice, and missing-origin routing cases. Every plan shows a "
+            f"{plan_steps}-node trajectory timeline, per-metric Wilson intervals, and the "
+            "judge's scores and rationales for all five rubric criteria.</p>"
+            '<span class="link-cta">Open Roamly report &rarr;</span></a></section>'
+        )
+
     return "\n".join(
         [
             "<!doctype html>",
@@ -300,7 +367,7 @@ def _landing_html(
             '<p class="lead">Verdict runs an agent against a suite of tasks, scores every trace with '
             "deterministic metrics, and tells you whether your last change made things better or worse. "
             "Every page linked here is a real, self-contained report generated by the CLI on the "
-            "Google Natural Plan benchmark.</p>",
+            "Google Natural Plan benchmark and on my own Roamly AI travel planner.</p>",
             '<div class="cta">'
             '<a class="btn primary" href="compare/regression.html">See a regression caught &rarr;</a>'
             '<a class="btn" href="reports/meeting100.html">Open the 100-task run</a>'
@@ -310,6 +377,7 @@ def _landing_html(
             f'<section class="cards" style="margin-top:28px">{cards_html}</section>',
             '<section class="panel"><h2>Live reports</h2>'
             f'<div class="links">{links_html}</div></section>',
+            roamly_panel,
             '<section class="panel"><h2>What Verdict measures</h2>'
             f'<div class="features">{features_html}</div></section>',
             '<section class="panel" id="how"><h2>How it works</h2>',
@@ -335,7 +403,7 @@ def _landing_html(
 def main() -> None:
     missing = [
         str(path.relative_to(ROOT))
-        for path in (MEETING_RUN, CALENDAR_RUN, ECHO_RUN, CANDIDATE_RUN)
+        for path in (MEETING_RUN, CALENDAR_RUN, ECHO_RUN, CANDIDATE_RUN, ROAMLY_RUN)
         if not path.exists()
     ]
     if missing:
@@ -349,6 +417,7 @@ def main() -> None:
     calendar = load_results(CALENDAR_RUN)
     echo = load_results(ECHO_RUN)
     candidate = load_results(CANDIDATE_RUN)
+    roamly = load_results(ROAMLY_RUN)
 
     report = compare_runs(
         meeting,
@@ -361,6 +430,7 @@ def main() -> None:
     written.append(write_html(meeting, DOCS / "reports" / "meeting100.html"))
     written.append(write_html(calendar, DOCS / "reports" / "calendar-pass3.html"))
     written.append(write_html(echo, DOCS / "reports" / "echo.html"))
+    written.append(write_html(roamly, DOCS / "reports" / "roamly-11.html"))
     written.append(
         write_compare_html(
             report,
@@ -371,7 +441,9 @@ def main() -> None:
     )
 
     index_path = DOCS / "index.html"
-    index_path.write_text(_landing_html(meeting, calendar, report), encoding="utf-8")
+    index_path.write_text(
+        _landing_html(meeting, calendar, report, roamly), encoding="utf-8"
+    )
     written.append(index_path)
 
     nojekyll = DOCS / ".nojekyll"

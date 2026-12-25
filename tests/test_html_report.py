@@ -17,8 +17,8 @@ from verdict.html_report import (
     write_compare_html,
     write_html,
 )
-from verdict.report import write_jsonl
-from verdict.schemas import MetricResult, RunResult, Trace
+from verdict.report import write_jsonl, write_markdown
+from verdict.schemas import MetricResult, RunResult, Step, ToolCall, Trace
 
 _DATA_MARKER = '<script type="application/json" id="verdict-data">'
 
@@ -170,6 +170,74 @@ def test_compare_html_without_regressions() -> None:
     assert "Regression detected" not in text
     payload = _embedded(text)
     assert payload["compare"]["regressions"] == 0
+
+
+def _trajectory_result(task_id: str = "a", *, passed: bool = True) -> RunResult:
+    result = _result(task_id, passed=passed)
+    result.trace.steps = [
+        Step(
+            name="router",
+            status="ok",
+            finished_at=0.4,
+            metadata={"intent": "new_trip", "elapsed_ms": 400},
+        ),
+        Step(name="research", status="error", finished_at=1.2, error="search timeout"),
+        Step(name="itinerary", status="ok", started_at=1.2, finished_at=2.4),
+    ]
+    result.trace.tool_calls = [
+        ToolCall(
+            name="web_search",
+            status="ok",
+            input={"query": "tokyo hotels"},
+            output={"results": 3},
+            latency_ms=450,
+        ),
+        ToolCall(name="weather", status="error", error="429 rate limited", latency_ms=120),
+    ]
+    return result
+
+
+def test_run_html_renders_trajectory_and_tool_calls() -> None:
+    result = _trajectory_result()
+    text = render_run_html([result])
+
+    assert "Trajectory" in text
+    assert "router" in text
+    assert "research" in text
+    assert "search timeout" in text
+    assert "+0.40s" in text
+    assert "1.20 s" in text
+    assert "Tool calls" in text
+    assert "web_search" in text
+    assert "450 ms" in text
+    assert "429 rate limited" in text
+    # Only one embedded data block, no external resources.
+    assert len(re.findall(r"<script\b", text)) == 1
+    assert "<link" not in text
+
+
+def test_markdown_report_has_trajectory_summary(tmp_path: Path) -> None:
+    path = write_markdown(
+        [_trajectory_result("a"), _trajectory_result("b", passed=False)],
+        tmp_path / "report.md",
+    )
+    text = path.read_text(encoding="utf-8")
+
+    assert "## Trajectories" in text
+    assert "| `a` | 3 | 2 | 2 |" in text
+
+
+def test_compare_html_includes_trajectory_summary() -> None:
+    baseline = [_trajectory_result("a")]
+    candidate = [_trajectory_result("a", passed=False)]
+    report = compare_runs(baseline, candidate)
+
+    text = render_compare_html(
+        report, baseline_results=baseline, candidate_results=candidate
+    )
+
+    assert "Trajectory (3 steps, 2 tool calls)" in text
+    assert "web_search" in text
 
 
 def test_cli_report_writes_markdown_and_html(tmp_path: Path) -> None:

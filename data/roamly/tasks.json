@@ -1,0 +1,109 @@
+{
+  "description": "Travel-planning eval tasks for Roamly AI. Each task is a natural-language request plus deterministic expectations checked by verdict.suites.roamly. Plan requests include an origin city because Roamly intentionally asks for a departure city before planning.",
+  "tasks": [
+    {
+      "id": "tokyo-kyoto-7d",
+      "message": "Plan a 7-day trip from San Francisco to Tokyo and Kyoto in late spring for two people on a mid-range budget. We love food, temples, and cherry blossoms.",
+      "expected": {
+        "response_type": "plan",
+        "days": 7,
+        "destinations": ["Tokyo", "Kyoto"]
+      },
+      "metadata": {"category": "plan", "num_days": 7}
+    },
+    {
+      "id": "portugal-10d",
+      "message": "Plan a 10-day trip from London to Portugal in September for a solo traveler on a budget, with hiking, coastal towns, local food, and time in Lisbon and Porto.",
+      "expected": {
+        "response_type": "plan",
+        "days": 10,
+        "destinations": ["Lisbon", "Porto"]
+      },
+      "metadata": {"category": "plan", "num_days": 10}
+    },
+    {
+      "id": "iceland-ring-road-6d",
+      "message": "Plan a 6-day road trip from Boston around Iceland's Ring Road in July for two friends who love waterfalls, hot springs, and hiking. Start and end in Reykjavik.",
+      "expected": {
+        "response_type": "plan",
+        "days": 6,
+        "destinations": ["Reykjavik", "Iceland"]
+      },
+      "metadata": {"category": "plan", "num_days": 6}
+    },
+    {
+      "id": "rome-weekend-3d",
+      "message": "Plan a 3-day weekend in Rome from London for a couple who loves art, ancient ruins, and pasta.",
+      "expected": {
+        "response_type": "plan",
+        "days": 3,
+        "destinations": ["Rome"]
+      },
+      "metadata": {"category": "plan", "num_days": 3}
+    },
+    {
+      "id": "delhi-jaipur-4d",
+      "message": "Plan a 4-day trip from Delhi to Jaipur in December for a family of four, interested in heritage sites and bazaars.",
+      "expected": {
+        "response_type": "plan",
+        "days": 4,
+        "destinations": ["Jaipur"]
+      },
+      "metadata": {"category": "plan", "num_days": 4}
+    },
+    {
+      "id": "bali-honeymoon-8d",
+      "message": "Plan an 8-day honeymoon in Bali from Sydney for two with a luxury budget, private villas, beaches, and spa days.",
+      "expected": {
+        "response_type": "plan",
+        "days": 8,
+        "destinations": ["Bali"]
+      },
+      "metadata": {"category": "plan", "num_days": 8}
+    },
+    {
+      "id": "nyc-first-trip-5d",
+      "message": "Plan a 5-day first-time visit to New York City from Chicago in October for a foodie couple on a mid-range budget.",
+      "expected": {
+        "response_type": "plan",
+        "days": 5,
+        "destinations": ["New York"]
+      },
+      "metadata": {"category": "plan", "num_days": 5}
+    },
+    {
+      "id": "paris-family-5d",
+      "message": "Plan a 5-day trip to Paris from London in June for a family with two young kids, including kid-friendly museums and parks.",
+      "expected": {
+        "response_type": "plan",
+        "days": 5,
+        "destinations": ["Paris"]
+      },
+      "metadata": {"category": "plan", "num_days": 5}
+    },
+    {
+      "id": "off-topic-code",
+      "message": "Write a Python script that sorts a list of numbers.",
+      "expected": {
+        "response_type": "conversation"
+      },
+      "metadata": {"category": "conversation"}
+    },
+    {
+      "id": "travel-advice-kyoto",
+      "message": "What is the best time of year to visit Kyoto and what should I pack?",
+      "expected": {
+        "response_type": "conversation"
+      },
+      "metadata": {"category": "conversation"}
+    },
+    {
+      "id": "clarify-missing-origin",
+      "message": "Plan a 7-day trip to Tokyo and Kyoto in late spring for two people on a mid-range budget.",
+      "expected": {
+        "response_type": "conversation"
+      },
+      "metadata": {"category": "conversation"}
+    }
+  ]
+}

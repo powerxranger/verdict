@@ -152,6 +152,33 @@ def _failed_tasks_lines(results: list[RunResult]) -> list[str]:
     return lines
 
 
+def _trajectory_lines(results: list[RunResult]) -> list[str]:
+    runs = [result for result in results if result.trace.steps or result.trace.tool_calls]
+    if not runs:
+        return []
+
+    lines = [
+        "",
+        "## Trajectories",
+        "",
+        "| Task | Steps | Tool calls | Errors |",
+        "|---|---:|---:|---:|",
+    ]
+
+    for result in runs:
+        steps = result.trace.steps
+        tools = result.trace.tool_calls
+        errors = sum(1 for step in steps if step.status == "error") + sum(
+            1 for call in tools if call.status == "error"
+        )
+        lines.append(
+            f"| `{result.task_id}` | {len(steps)} | {len(tools)} | {errors} |"
+        )
+
+    lines.append("")
+    return lines
+
+
 def _sort_key(value: str) -> tuple[int, float | str]:
     try:
         return (0, float(value))
@@ -268,10 +295,11 @@ def write_markdown(results: list[RunResult], path: str | Path) -> Path:
             failed = sum(1 for metric in result.metrics if metric.passed is False)
             lines.append(f"| `{result.task_id}` | {passed} | {failed} |")
 
-    for key in ("num_people", "num_days"):
+    for key in ("num_people", "num_days", "category"):
         lines += _breakdown_lines(results, key)
 
     lines += _consistency_lines(results)
+    lines += _trajectory_lines(results)
 
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

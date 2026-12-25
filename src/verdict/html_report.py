@@ -17,7 +17,7 @@ from typing import Any
 from verdict.compare import CompareReport, TaskChange
 from verdict.metrics import result_passed
 from verdict.report import pass_hat_k, wilson_interval
-from verdict.schemas import RunResult
+from verdict.schemas import RunResult, Step, ToolCall
 
 BASE_CSS = """
 :root {
@@ -426,8 +426,113 @@ def _metrics_detail_table(result: RunResult) -> str:
     )
 
 
+def _status_badge(status: str) -> str:
+    if status == "ok":
+        return _badge("ok", "pass")
+    if status == "error":
+        return _badge("error", "fail")
+    return _badge(status or "skipped", "neutral")
+
+
+def _step_timing(step: Step) -> str:
+    if step.started_at is not None and step.finished_at is not None:
+        return _duration((step.finished_at - step.started_at) * 1000)
+    if step.finished_at is not None:
+        return f"+{step.finished_at:.2f}s"
+    if step.started_at is not None:
+        return f"@{step.started_at:.2f}s"
+    return "-"
+
+
+def _trajectory_html(result: RunResult) -> str:
+    """Step timeline and tool-call table for agentic traces (empty for static runs)."""
+    trace = result.trace
+    parts: list[str] = []
+
+    if trace.steps:
+        rows = []
+        for index, step in enumerate(trace.steps, start=1):
+            meta = ""
+            if step.metadata:
+                compact = json.dumps(step.metadata, ensure_ascii=False, default=str)
+                if len(compact) > 240:
+                    compact = compact[:237] + "..."
+                meta = f'<div class="metric-detail">{_esc(compact)}</div>'
+            error = (
+                f'<div class="metric-detail">{_esc(step.error)}</div>'
+                if step.error
+                else ""
+            )
+            detail = ""
+            if step.input is not None or step.output is not None:
+                detail = (
+                    '<details class="nested"><summary>Step input / output</summary>'
+                    f'<h4>Input</h4><pre class="code">{_esc(_text(step.input))}</pre>'
+                    f'<h4>Output</h4><pre class="code">{_esc(_text(step.output))}</pre>'
+                    "</details>"
+                )
+            rows.append(
+                f'<tr><td class="num">{index}</td>'
+                f'<td><span class="task-id">{_esc(step.name)}</span>{meta}{error}</td>'
+                f"<td>{_status_badge(step.status)}</td>"
+                f'<td class="num">{_esc(_step_timing(step))}</td>'
+                f"<td>{detail}</td></tr>"
+            )
+        parts.append(
+            "<h4>Trajectory</h4>"
+            '<div class="table-wrap"><table class="compact"><thead><tr>'
+            '<th class="num">#</th><th>Step</th><th>Status</th>'
+            '<th class="num">Timing</th><th>Detail</th>'
+            f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
+        )
+
+    if trace.tool_calls:
+        rows = []
+        for index, call in enumerate(trace.tool_calls, start=1):
+            latency = "-" if call.latency_ms is None else _duration(call.latency_ms)
+            error = (
+                f'<div class="metric-detail">{_esc(call.error)}</div>'
+                if call.error
+                else ""
+            )
+            detail = ""
+            if call.input is not None or call.output is not None:
+                detail = (
+                    '<details class="nested"><summary>Tool input / output</summary>'
+                    f'<h4>Input</h4><pre class="code">{_esc(_text(call.input))}</pre>'
+                    f'<h4>Output</h4><pre class="code">{_esc(_text(call.output))}</pre>'
+                    "</details>"
+                )
+            rows.append(
+                f'<tr><td class="num">{index}</td>'
+                f'<td><span class="task-id">{_esc(call.name)}</span>{error}</td>'
+                f"<td>{_status_badge(call.status)}</td>"
+                f'<td class="num">{latency}</td><td>{detail}</td></tr>'
+            )
+        parts.append(
+            "<h4>Tool calls</h4>"
+            '<div class="table-wrap"><table class="compact"><thead><tr>'
+            '<th class="num">#</th><th>Tool</th><th>Status</th>'
+            '<th class="num">Latency</th><th>Detail</th>'
+            f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
+        )
+
+    return "".join(parts)
+
+
+def _trajectory_summary(result: RunResult) -> str:
+    steps = len(result.trace.steps)
+    calls = len(result.trace.tool_calls)
+    parts = []
+    if steps:
+        parts.append(f"{steps} step{'s' if steps != 1 else ''}")
+    if calls:
+        parts.append(f"{calls} tool call{'s' if calls != 1 else ''}")
+    return ", ".join(parts)
+
+
 def _run_details(result: RunResult, *, include_prompt: bool = True) -> str:
-    """Expandable body for one run: metrics, output, expected, prompt, metadata."""
+    """Expandable body for one run: metrics, trajectory, output, expected, prompt, metadata."""
     prompt = result.trace.input.get("prompt") if isinstance(result.trace.input, dict) else None
     extra = (
         f'<details class="nested"><summary>Prompt</summary>'
@@ -461,6 +566,7 @@ def _run_details(result: RunResult, *, include_prompt: bool = True) -> str:
     return (
         '<div class="trace-body">'
         f"<h4>Metrics</h4>{_metrics_detail_table(result)}"
+        f"{_trajectory_html(result)}"
         f'<h4>Output</h4><pre class="code">{_esc(_text(result.trace.output))}</pre>'
         f'<h4>Expected</h4><pre class="code">{_esc(_text(result.trace.expected))}</pre>'
         f"{extra}{meta_block}"
@@ -637,7 +743,7 @@ def render_run_html(results: list[RunResult]) -> str:
             f"{''.join(rows)}</tbody></table></div></section>"
         )
 
-    for key in ("num_people", "num_days"):
+    for key in ("num_people", "num_days", "category"):
         panel = _breakdown_panel(results, key)
         if panel:
             body.append(panel)
@@ -768,9 +874,17 @@ def _result_snippet(result: RunResult | None, label: str) -> str:
 
     ok = result_passed(result)
     badge = _badge("pass", "pass") if ok else _badge("fail", "fail")
+    trajectory = _trajectory_html(result)
+    if trajectory:
+        summary = _trajectory_summary(result)
+        trajectory = (
+            f'<details class="nested"><summary>Trajectory ({_esc(summary)})</summary>'
+            f"{trajectory}</details>"
+        )
     return (
         f'<div class="side"><div class="side-title">{_esc(label)}{badge}</div>'
         f"{_side_metrics_table(result)}"
+        f"{trajectory}"
         f'<h4>Output</h4><pre class="code">{_esc(_text(result.trace.output))}</pre>'
         f'<h4>Expected</h4><pre class="code">{_esc(_text(result.trace.expected))}</pre>'
         "</div>"

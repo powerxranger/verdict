@@ -12,7 +12,30 @@ from typing import Any, Optional
 
 from openai import AsyncOpenAI
 
+from verdict.pricing import estimate_cost
 from verdict.schemas import Task, Trace
+
+
+def _cache_hit_tokens(usage: Any) -> int:
+    """Return cached prompt tokens when the provider reports them."""
+    hit = getattr(usage, "prompt_cache_hit_tokens", None)
+    if hit is None:
+        extra = getattr(usage, "model_extra", None) or {}
+        if isinstance(extra, dict):
+            hit = extra.get("prompt_cache_hit_tokens")
+    if hit:
+        return int(hit)
+
+    details = getattr(usage, "prompt_tokens_details", None)
+    if details is not None:
+        cached = (
+            details.get("cached_tokens")
+            if isinstance(details, dict)
+            else getattr(details, "cached_tokens", None)
+        )
+        if cached:
+            return int(cached)
+    return 0
 
 
 class OpenAICompatibleAgent:
@@ -95,15 +118,28 @@ class OpenAICompatibleAgent:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         text = response.choices[0].message.content or ""
         metadata: dict[str, Any] = {"model": self.model, "base_url": self.base_url}
+        cost_usd: float | None = None
 
         usage = response.usage
         if usage:
+            cache_hit_tokens = _cache_hit_tokens(usage)
             metadata.update(
                 {
                     "prompt_tokens": usage.prompt_tokens,
                     "completion_tokens": usage.completion_tokens,
                     "total_tokens": usage.total_tokens,
                 }
+            )
+            if cache_hit_tokens:
+                metadata["cache_hit_tokens"] = cache_hit_tokens
+                metadata["cache_miss_tokens"] = max(
+                    0, int(usage.prompt_tokens or 0) - cache_hit_tokens
+                )
+            cost_usd = estimate_cost(
+                self.model,
+                usage.prompt_tokens,
+                usage.completion_tokens,
+                cache_hit_tokens=cache_hit_tokens,
             )
 
         return Trace(
@@ -112,5 +148,6 @@ class OpenAICompatibleAgent:
             output=text,
             expected=task.expected,
             latency_ms=elapsed_ms,
+            cost_usd=cost_usd,
             metadata=metadata,
         )
