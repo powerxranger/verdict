@@ -302,13 +302,10 @@ uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/
   `SEARCH_CACHE_TTL_HOURS` (0 disables). The cache lives in Postgres in
   production, so free-plan restarts keep it warm; `GET /health` reports the
   active cache backend and unexpired entry count.
-- **Essentials caching & slim spec:** Roamly caches the generated destination
-  essentials block per destination for 30 days (`ESSENTIALS_CACHE_TTL_HOURS`),
-  so repeats skip the search and synthesis call entirely; on a miss the output
-  spec is kept lean (5 phrases, 3 tips, max 1,600 output tokens) and one
-  combined Tavily search covers practical info plus emergency numbers (a
-  dedicated emergency search runs only if the combined result has no emergency
-  signal).
+- **Combined essentials search:** one Tavily search covers practical info plus
+  emergency numbers for a new destination; a dedicated emergency search runs
+  only if the combined result has no emergency signal. The same destination
+  research is reused across eval reruns via the search cache.
 - **Off-peak DeepSeek:** off-peak is half price. Peak is 01:00-04:00 and
   06:00-10:00 UTC on weekdays, so schedule big eval runs outside those windows
   (or on weekends).
@@ -316,8 +313,7 @@ uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/
   completion, cached tokens, and per-node totals). Verdict stores it in
   `trace.metadata["usage"]` and estimates `cost_usd`, so Roamly runs now show
   real cost columns. A typical new-destination plan is roughly 30-36k prompt +
-  3-4k completion tokens (~$0.009-0.011 at peak deepseek-flash rates); repeat
-  destinations skip the essentials call via cache.
+  4k completion tokens (~$0.012 at peak deepseek-flash rates, half off-peak).
 - **CI:** the Eval gate skips docs-only changes via `paths-ignore`, and its live
   gates use the stored 10-task baselines.
 
