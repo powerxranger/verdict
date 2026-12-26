@@ -38,7 +38,11 @@ PAGE_CSS = """
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
 .wrap { max-width: 1000px; margin: 0 auto; padding: 32px 24px 64px; }
 h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
-.lead { color: var(--muted); margin: 0 0 22px; }
+.lead { color: var(--muted); margin: 0 0 14px; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 0; }
+.legend li { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); }
+.legend li strong { color: var(--ink); margin-right: 4px; }
+.legend-note { color: var(--muted); font-size: 13px; margin: 0 0 22px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; }
 .task-id { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
 .request { font-weight: 600; margin: 6px 0 12px; }
@@ -194,6 +198,15 @@ def build_sheet(results: list[dict[str, Any]]) -> str:
             "Rate what you see, not how long it is. Then click <strong>Download JSON</strong> and save "
             "the file as <code>data/roamly/human_labels.json</code> so "
             "<code>verdict calibrate</code> can compare your labels with the LLM judge.</p>",
+            '<ul class="legend">'
+            "<li><strong>5</strong> would use as-is</li>"
+            "<li><strong>4</strong> good, one small tweak</li>"
+            "<li><strong>3</strong> usable, needs edits</li>"
+            "<li><strong>2</strong> several real problems</li>"
+            "<li><strong>1</strong> wrong or unusable</li>"
+            "</ul>",
+            '<p class="legend-note">When torn between two scores, pick the lower one. '
+            "Rate each plan against its own request, not against the previous one.</p>",
             *cards,
             '<div class="toolbar">'
             '<button type="button" onclick="download()">Download JSON</button>'

@@ -711,6 +711,8 @@ def test_label_sheet_script_renders_only_plan_cards() -> None:
     assert 'data-task="chat"' not in sheet
     assert "Plan 3 days in Rome" in sheet
     assert 'value="5"' in sheet
+    assert "would use as-is" in sheet
+    assert "pick the lower one" in sheet
     assert "download()" in sheet
 
 
