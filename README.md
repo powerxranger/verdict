@@ -124,6 +124,7 @@ A ready-to-publish static demo lives in [`docs/`](docs/index.html):
 
 - `docs/index.html` — landing page with headline numbers and links
 - `docs/compare/regression.html` — regression report with side-by-side traces
+- `docs/compare/roamly-fix.html` — before/after comparison proving the Roamly router fix
 - `docs/reports/meeting100.html` — 100-task meeting planning run
 - `docs/reports/calendar-pass3.html` — calendar run with pass^3 and trials
 - `docs/reports/roamly.html` — live Roamly AI run with trajectories and judge scores
@@ -370,9 +371,10 @@ progress. Use `meeting_recall` and `meeting_gap` to see partial credit.
 
 ### Roamly AI baseline
 
-Live run against the deployed Roamly backend on 2026-12-26 (17 tasks; judge
-model `deepseek-chat`, threshold 3.5). This reflects Roamly's two-lane planner
-(trip branch + essentials running in parallel) with extended thinking off.
+Baseline live run against the deployed Roamly backend on 2026-12-26, before the
+missing-origin guard fix (17 tasks; judge model `deepseek-chat`, threshold 3.5).
+This reflects Roamly's two-lane planner (trip branch + essentials running in
+parallel) with extended thinking off.
 
 | Run | Tasks | Metric | Result |
 |---|---:|---|---:|
@@ -385,9 +387,11 @@ model `deepseek-chat`, threshold 3.5). This reflects Roamly's two-lane planner
 
 What the run surfaced:
 
-- **Missing-origin guardrail slipped:** `clarify-missing-origin` was planned as a
-  local Tokyo → Kyoto trip (`origin: null`, no flights) instead of asking where
-  the traveler is flying from. Missing duration and the multi-turn
+- **Missing-origin guardrail slipped (caught and fixed):** `clarify-missing-origin`
+  was planned as a local Tokyo → Kyoto trip (`origin: null`, no flights) instead
+  of asking where the traveler is flying from. Roamly's router now enforces the
+  missing-origin clarification in code; destination, origin, dates, and duration
+  are preserved for the follow-up turn. Missing duration and the multi-turn
   clarify-then-plan flow were handled as designed.
 - **Multi-turn edits work:** "Add a day trip to Pompeii on Day 3" returned a
   3-day plan that mentions Pompeii. Turn 2 re-ran only the router and itinerary
@@ -397,6 +401,26 @@ What the run surfaced:
   July forecast) and the Tokyo/Kyoto plan (3.2/5: wrong late-spring weather,
   outdated JR Pass advice, an over-packed Day 7). Completeness (4.5/5) and
   clarity (4.0/5) scored highest.
+
+### Before / after the router fix
+
+Roamly fix: [`42c409d`](https://github.com/powerxranger/roamly-ai/commit/42c409d)
+adds a code-level missing-origin clarification guard to the router. Re-running
+the same 17 tasks against the redeployed backend:
+
+| Compare (17 tasks) | Result |
+|---|---|
+| Regressions | **0** |
+| Improvements | **1** (`clarify-missing-origin`: 0% → 100%) |
+| Unchanged | 16 |
+| `response_type_ok` | 94.1% → 100.0% (+5.9 pp) |
+| Mean latency | 20.2 s → 19.2 s |
+
+The follow-up turn was also verified live: replying "We're flying from San
+Francisco." to the clarification produced a 7-day San Francisco → Tokyo/Kyoto
+plan (duration and destination carried over from turn 1). See
+[`docs/compare/roamly-fix.html`](docs/compare/roamly-fix.html) for the
+side-by-side comparison.
 
 ## Design principles
 

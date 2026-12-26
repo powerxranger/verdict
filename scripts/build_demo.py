@@ -30,6 +30,8 @@ CALENDAR_RUN = RUNS / "calendar5-pass3" / "results.jsonl"
 ECHO_RUN = RUNS / "echo" / "results.jsonl"
 CANDIDATE_RUN = RUNS / "candidate-regression.jsonl"
 ROAMLY_RUN = RUNS / "roamly-17-judged" / "results.jsonl"
+ROAMLY_BEFORE_RUN = RUNS / "roamly-17" / "results.jsonl"
+ROAMLY_AFTER_RUN = RUNS / "roamly-17-after" / "results.jsonl"
 
 LANDING_CSS = """
 .hero .lead { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0; }
@@ -131,6 +133,7 @@ def _landing_html(
     calendar: list[RunResult],
     compare_report: Any,
     roamly: list[RunResult] | None = None,
+    roamly_fix: Any = None,
 ) -> str:
     acc_passed, acc_scored, _ = _metric_stats(meeting, "meeting_accuracy")
     _, _, recall = _metric_stats(meeting, "meeting_recall")
@@ -202,6 +205,15 @@ def _landing_html(
             "judge_mean_5": pq_mean_5,
             "steps_per_plan": plan_steps,
         },
+        "roamly_fix": (
+            {
+                "regressions": roamly_fix.regressions,
+                "improvements": roamly_fix.improvements,
+                "unchanged": roamly_fix.unchanged,
+            }
+            if roamly_fix is not None
+            else None
+        ),
     }
 
     def esc(value: Any) -> str:
@@ -332,13 +344,29 @@ def _landing_html(
         n_plan = sum(1 for value in categories if value == "plan")
         n_multi = sum(1 for value in categories if value == "multi_turn")
         n_conv = sum(1 for value in categories if value == "conversation")
+        fix_card = ""
+        if roamly_fix is not None:
+            fix_card = (
+                '<a class="link-card" href="compare/roamly-fix.html">'
+                '<div class="link-title">Before/after fix comparison '
+                f'<span class="badge pass">{roamly_fix.improvements} fixed, '
+                f"{roamly_fix.regressions} regressions</span></div>"
+                "<p>The eval caught a missing-origin guardrail slip: Roamly planned a local "
+                "Tokyo trip instead of asking where the traveler flies from. A code-level "
+                "clarification guard fixed it, and the same 17 tasks moved from 94.1% to 100% "
+                "response-type accuracy with no regressions.</p>"
+                '<span class="link-cta">Open comparison &rarr;</span></a>'
+            )
         roamly_panel = (
             '<section class="panel"><h2>Roamly AI: evaluating my own agent</h2>'
             '<p class="lead-small">Verdict calls my other project, a live LangGraph travel '
             "planner, over its HTTP API and records each graph node's start and completion "
             "as trace steps. Deterministic checks cover routing, clarification turns, "
             "duration policy, day count, destinations, plan sections, and follow-up edits; "
-            "an LLM judge with a fixed rubric rates open-ended quality.</p>"
+            "an LLM judge with a fixed rubric rates open-ended quality. The eval caught a "
+            "real missing-origin bug in Roamly, and the fix was verified with "
+            "<code>verdict compare</code>.</p>"
+            '<div class="links">'
             '<a class="link-card" href="reports/roamly.html">'
             '<div class="link-title">Roamly AI run report '
             f'<span class="badge pass">{struct_passed}/{len(plan_results)} plans pass checks</span> '
@@ -348,7 +376,8 @@ def _landing_html(
             f"{n_conv} routing and advice cases. Every plan shows a {plan_steps}-node trajectory "
             "timeline with node durations, per-metric Wilson intervals, and the judge's scores "
             "and rationales for all five rubric criteria.</p>"
-            '<span class="link-cta">Open Roamly report &rarr;</span></a></section>'
+            '<span class="link-cta">Open Roamly report &rarr;</span></a>'
+            f"{fix_card}</div></section>"
         )
 
     return "\n".join(
@@ -409,7 +438,15 @@ def _landing_html(
 def main() -> None:
     missing = [
         str(path.relative_to(ROOT))
-        for path in (MEETING_RUN, CALENDAR_RUN, ECHO_RUN, CANDIDATE_RUN, ROAMLY_RUN)
+        for path in (
+            MEETING_RUN,
+            CALENDAR_RUN,
+            ECHO_RUN,
+            CANDIDATE_RUN,
+            ROAMLY_RUN,
+            ROAMLY_BEFORE_RUN,
+            ROAMLY_AFTER_RUN,
+        )
         if not path.exists()
     ]
     if missing:
@@ -424,12 +461,20 @@ def main() -> None:
     echo = load_results(ECHO_RUN)
     candidate = load_results(CANDIDATE_RUN)
     roamly = load_results(ROAMLY_RUN)
+    roamly_before = load_results(ROAMLY_BEFORE_RUN)
+    roamly_after = load_results(ROAMLY_AFTER_RUN)
 
     report = compare_runs(
         meeting,
         candidate,
         baseline_label="meeting-100 baseline (deepseek-chat)",
         candidate_label="simulated regression (1 task flipped)",
+    )
+    roamly_fix = compare_runs(
+        roamly_before,
+        roamly_after,
+        baseline_label="before: no missing-origin guard",
+        candidate_label="after: missing-origin guard",
     )
 
     written: list[Path] = []
@@ -445,10 +490,18 @@ def main() -> None:
             candidate_results=candidate,
         )
     )
+    written.append(
+        write_compare_html(
+            roamly_fix,
+            DOCS / "compare" / "roamly-fix.html",
+            baseline_results=roamly_before,
+            candidate_results=roamly_after,
+        )
+    )
 
     index_path = DOCS / "index.html"
     index_path.write_text(
-        _landing_html(meeting, calendar, report, roamly), encoding="utf-8"
+        _landing_html(meeting, calendar, report, roamly, roamly_fix), encoding="utf-8"
     )
     written.append(index_path)
 
