@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from verdict.calibration import build_calibration, load_labels
 from verdict.compare import compare_runs, load_results
 from verdict.html_report import BASE_CSS, write_compare_html, write_html
 from verdict.report import pass_hat_k, wilson_interval
@@ -30,6 +31,8 @@ CALENDAR_RUN = RUNS / "calendar5-pass3" / "results.jsonl"
 ECHO_RUN = RUNS / "echo" / "results.jsonl"
 CANDIDATE_RUN = RUNS / "candidate-regression.jsonl"
 ROAMLY_RUN = RUNS / "roamly-17-release-judged" / "results.jsonl"
+ROAMLY_JUDGE_V2_RUN = RUNS / "roamly-17-release-judged-v2" / "results.jsonl"
+HUMAN_LABELS = ROOT / "data" / "roamly" / "human_labels.json"
 ROAMLY_BEFORE_RUN = RUNS / "roamly-17" / "results.jsonl"
 ROAMLY_AFTER_RUN = RUNS / "roamly-17-after" / "results.jsonl"
 ROAMLY_QUALITY_BEFORE_RUN = RUNS / "roamly-17-judged" / "results.jsonl"
@@ -96,8 +99,235 @@ a.link-card:hover { border-color: var(--accent); transform: translateY(-1px); }
   margin: 0 0 12px;
 }
 .note { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; }
+.cal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.cal-item { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 12px 14px; }
+.cal-item .label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.cal-item .v2 { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; margin-top: 4px; line-height: 1.15; }
+.cal-item .v1 { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.cal-item .sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+table.cal td.err-ok { color: var(--green); font-weight: 600; }
+table.cal td.err-near { color: var(--amber); font-weight: 600; }
+table.cal td.err-far { color: var(--red); font-weight: 600; }
+.cal-anchors li { margin: 6px 0; }
+.back-link { color: var(--accent); text-decoration: none; font-weight: 600; }
 @media (max-width: 760px) { .hero h1 { font-size: 30px; } }
 """
+
+
+def _fmt2(value: Any) -> str:
+    return "n/a" if value is None else f"{float(value):.2f}"
+
+
+def _pct(value: Any, places: int = 0) -> str:
+    return "n/a" if value is None else f"{float(value) * 100:.{places}f}%"
+
+
+def _calibration_summary(cal_v1: Any, cal_v2: Any) -> dict[str, Any]:
+    rows_v1 = {row["task_id"]: row for row in cal_v1["rows"]}
+    rows_v2 = {row["task_id"]: row for row in cal_v2["rows"]}
+    task_ids = [row["task_id"] for row in cal_v2["rows"]]
+
+    def _mean(values: list[float]) -> float:
+        return sum(values) / len(values) if values else 0.0
+
+    human_mean = _mean([rows_v2[task_id]["human"] for task_id in task_ids])
+    v1_judges = [rows_v1[task_id]["judge"] for task_id in task_ids if task_id in rows_v1]
+    v2_judges = [rows_v2[task_id]["judge"] for task_id in task_ids]
+    return {
+        "n": len(task_ids),
+        "human_mean": human_mean,
+        "v1_mean": _mean(v1_judges),
+        "v2_mean": _mean(v2_judges),
+        "v2_pass": sum(1 for value in v2_judges if value >= 3.5),
+        "rows_v1": rows_v1,
+        "rows_v2": rows_v2,
+        "task_ids": task_ids,
+        "metrics_v1": cal_v1["metrics"],
+        "metrics_v2": cal_v2["metrics"],
+        "payload": {
+            "v1": {"metrics": cal_v1["metrics"], "rows": cal_v1["rows"]},
+            "v2": {"metrics": cal_v2["metrics"], "rows": cal_v2["rows"]},
+        },
+    }
+
+
+def _calibration_html(cal_v1: Any, cal_v2: Any, generated: str) -> str:
+    summary = _calibration_summary(cal_v1, cal_v2)
+    m1 = summary["metrics_v1"]
+    m2 = summary["metrics_v2"]
+    rows_v1 = summary["rows_v1"]
+    rows_v2 = summary["rows_v2"]
+    n = summary["n"]
+    human_mean = summary["human_mean"]
+    v1_mean = summary["v1_mean"]
+    v2_mean = summary["v2_mean"]
+    v2_pass = summary["v2_pass"]
+
+    metric_cards = [
+        (
+            "Mean absolute error",
+            _fmt2(m2["mae"]),
+            _fmt2(m1["mae"]),
+            "1-5 scale, lower is better",
+        ),
+        (
+            "Within 1 point",
+            _pct(m2["within_one_agreement"]),
+            _pct(m1["within_one_agreement"]),
+            "share of plans within ±1 of the human label",
+        ),
+        (
+            "Spearman rank correlation",
+            _fmt2(m2["spearman"]),
+            _fmt2(m1["spearman"]),
+            "rank agreement; v1 had a slight negative signal",
+        ),
+        (
+            "Quadratic weighted kappa",
+            _fmt2(m2["quadratic_weighted_kappa"]),
+            _fmt2(m1["quadratic_weighted_kappa"]),
+            "rounded scores; v1 had no agreement beyond chance",
+        ),
+        (
+            "Exact agreement",
+            _pct(m2["exact_agreement"], 1),
+            _pct(m1["exact_agreement"], 1),
+            "human integer equals the judge's fractional mean",
+        ),
+        (
+            "Mean score vs human",
+            f"{v2_mean:.2f} / 5",
+            f"{v1_mean:.2f} / 5",
+            f"human mean {human_mean:.2f} / 5",
+        ),
+    ]
+    cards_html = "".join(
+        f'<div class="cal-item"><div class="label">{html.escape(label)}</div>'
+        f'<div class="v2">{html.escape(v2)}</div>'
+        f'<div class="v1">rubric v1: {html.escape(v1)}</div>'
+        f'<div class="sub">{html.escape(sub)}</div></div>'
+        for label, v2, v1, sub in metric_cards
+    )
+
+    def _err_class(error: float) -> str:
+        if error <= 0.5:
+            return "err-ok"
+        if error <= 1.0:
+            return "err-near"
+        return "err-far"
+
+    table_rows = []
+    for task_id in summary["task_ids"]:
+        v1_row = rows_v1.get(task_id)
+        v2_row = rows_v2[task_id]
+        v1_judge = f"{v1_row['judge']:.2f}" if v1_row else "n/a"
+        v1_error = f"{v1_row['abs_error']:.2f}" if v1_row else "n/a"
+        v1_class = _err_class(v1_row["abs_error"]) if v1_row else ""
+        table_rows.append(
+            f'<tr><td><code>{html.escape(task_id)}</code></td>'
+            f'<td class="num">{v2_row["human"]:.0f}</td>'
+            f'<td class="num">{v1_judge}</td>'
+            f'<td class="num {v1_class}">{v1_error}</td>'
+            f'<td class="num">{v2_row["judge"]:.2f}</td>'
+            f'<td class="num {_err_class(v2_row["abs_error"])}">{v2_row["abs_error"]:.2f}</td></tr>'
+        )
+    table_html = (
+        '<div class="table-wrap"><table class="cal"><thead><tr>'
+        "<th>Task</th><th class=\"num\">Human</th><th class=\"num\">Judge v1</th>"
+        "<th class=\"num\">v1 error</th><th class=\"num\">Judge v2</th>"
+        "<th class=\"num\">v2 error</th></tr></thead><tbody>"
+        + "".join(table_rows)
+        + "</tbody></table></div>"
+    )
+
+    anchors = (
+        '<ul class="plain cal-anchors">'
+        "<li><strong>Explicit anchors:</strong> 5 = would use as-is; 4 = good with only "
+        "cosmetic nits; 3 = usable but needs at least one real fix; 2 = several real "
+        "problems or one serious defect; 1 = wrong or unusable.</li>"
+        "<li><strong>Material defects cap the score:</strong> budget figures that do not add "
+        "up, date/season contradictions, unresolved arrival or return logistics, a dropped "
+        "earlier-turn requirement, needless backtracking, excessive hotel changes, or "
+        "unjustified upgrades block a 4+ and cap the affected criterion at 3.</li>"
+        "<li><strong>Pre-scoring checks:</strong> add up the budget, verify dates and season "
+        "against the request and activities, confirm earlier-turn requirements are still "
+        "respected, and sanity-check the route order against arrival and departure cities.</li>"
+        "<li><strong>Unchanged:</strong> the same five criteria, the same judge model "
+        "(<code>deepseek-chat</code>), and the same 3.5 pass threshold. Only the 12 saved "
+        "plans were re-judged (about $0.02; no new Roamly runs).</li>"
+        "</ul>"
+    )
+
+    limitations = (
+        '<ul class="plain">'
+        "<li><strong>Small sample:</strong> n = 12 plans from one release run, so rank "
+        "statistics are noisy and one label can move Spearman noticeably.</li>"
+        "<li><strong>Single reviewer:</strong> labels are one strict review against the 1-5 "
+        "anchors, saved in <code>data/roamly/human_labels.json</code>; they are not a "
+        "multi-rater consensus.</li>"
+        "<li><strong>In-sample tuning:</strong> rubric v2 was tightened after inspecting "
+        "these labels, so part of the v1 to v2 gain is in-sample. A held-out label set and "
+        "a second reviewer are the next step.</li>"
+        f"<li><strong>Run reports use rubric v1:</strong> <a href=\"roamly.html\">roamly.html</a> "
+        "and <a href=\"../compare/roamly-quality.html\">roamly-quality.html</a> keep v1 judge "
+        "scores so their before/after comparisons stay on one rubric. Under v2 these same "
+        f"12 release plans average {v2_mean:.2f} / 5 ({v2_pass}/{n} at the 3.5 threshold).</li>"
+        "</ul>"
+    )
+
+    payload = {
+        "kind": "calibration",
+        "generated_at": generated,
+        "labels": "data/roamly/human_labels.json",
+        "v1": {"metrics": m1, "rows": cal_v1["rows"]},
+        "v2": {"metrics": m2, "rows": cal_v2["rows"]},
+    }
+
+    return "\n".join(
+        [
+            "<!doctype html>",
+            '<html lang="en">',
+            "<head>",
+            '<meta charset="utf-8">',
+            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+            '<meta name="generator" content="Verdict">',
+            "<title>Roamly judge calibration - Verdict</title>",
+            f"<style>{BASE_CSS}{LANDING_CSS}</style>",
+            "</head>",
+            "<body>",
+            '<header class="topbar"><div class="wrap">'
+            '<a class="brand" href="../index.html" style="text-decoration:none;color:inherit">'
+            '<span class="logo">V</span> Verdict</a>'
+            '<span class="badge accent">Judge calibration</span></div></header>',
+            '<main class="wrap">',
+            '<section class="hero">',
+            '<div class="eyebrow">Human calibration study &middot; Roamly AI</div>',
+            "<h1>Judge calibration: rubric v1 &rarr; v2</h1>",
+            '<p class="lead">A strict 12-plan human review found the original LLM judge '
+            "lenient: it scored every plan 3.6-4.2 even when a reviewer flagged budget, "
+            "season, route, or multi-turn defects. Tightening the scoring anchors and adding "
+            "a material-defect cap improved agreement on the same saved plans, with no new "
+            "agent runs. <a class=\"back-link\" href=\"../index.html\">&larr; Back to demo</a></p>",
+            "</section>",
+            f'<section class="cal-grid">{cards_html}</section>',
+            '<section class="panel" style="margin-top:20px"><h2>Per-plan scores</h2>'
+            '<p class="note" style="margin:0 0 12px">Human labels come from a strict '
+            "single-reviewer pass using the anchors 5 = would use as-is through 1 = wrong or "
+            "unusable. Error is the absolute gap from the human label.</p>"
+            f"{table_html}</section>",
+            '<section class="panel"><h2>What changed in rubric v2</h2>'
+            f"{anchors}</section>",
+            '<section class="panel"><h2>Limitations</h2>'
+            f"{limitations}</section>",
+            f'<footer>Generated offline by Verdict on {html.escape(generated)}. '
+            "Data is embedded in this file as JSON (<code>#verdict-data</code>).</footer>",
+            "</main>",
+            '<script type="application/json" id="verdict-data">'
+            f"{_safe_json(payload)}</script>",
+            "</body>",
+            "</html>",
+        ]
+    )
 
 
 def _metric_stats(
@@ -137,6 +367,7 @@ def _landing_html(
     roamly: list[RunResult] | None = None,
     roamly_fix: Any = None,
     roamly_quality: Any = None,
+    calibration: dict[str, Any] | None = None,
 ) -> str:
     acc_passed, acc_scored, _ = _metric_stats(meeting, "meeting_accuracy")
     _, _, recall = _metric_stats(meeting, "meeting_recall")
@@ -226,6 +457,19 @@ def _landing_html(
             if roamly_quality is not None
             else None
         ),
+        "roamly_calibration": (
+            {
+                "n": calibration["n"],
+                "human_mean": calibration["human_mean"],
+                "judge_v1_mean": calibration["v1_mean"],
+                "judge_v2_mean": calibration["v2_mean"],
+                "judge_v2_pass": calibration["v2_pass"],
+                "v1": calibration["metrics_v1"],
+                "v2": calibration["metrics_v2"],
+            }
+            if calibration is not None
+            else None
+        ),
     }
 
     def esc(value: Any) -> str:
@@ -269,7 +513,7 @@ def _landing_html(
             (
                 "Roamly judge quality",
                 f"{pq_mean_5:.2f}/5",
-                f"{pq_passed}/{pq_scored} plans pass the 3.5 threshold",
+                f"{pq_passed}/{pq_scored} plans pass the 3.5 threshold (rubric v1)",
                 "good" if pq_scored and pq_passed / pq_scored >= 0.5 else "",
             ),
         ]
@@ -393,9 +637,29 @@ def _landing_html(
                 '<div class="link-title">Quality fixes comparison '
                 f'<span class="badge pass">judge {pq_before_5:.2f} &rarr; {pq_after_5:.2f} / 5</span></div>'
                 "<p>Seasonal weather grounding, realistic pacing, multi-city stays, and reconciled "
-                f"budgets. Judge pass rate moved from {pq_before:.1f}% to {pq_after:.1f}%, grounding "
-                f"from {gr_before_5:.1f} to {gr_after_5:.1f} / 5, with no regressions.</p>"
+                f"budgets, scored with rubric v1. Judge pass rate moved from {pq_before:.1f}% to "
+                f"{pq_after:.1f}%, grounding from {gr_before_5:.1f} to {gr_after_5:.1f} / 5, with "
+                "no regressions.</p>"
                 '<span class="link-cta">Open comparison &rarr;</span></a>'
+            )
+        calibration_card = ""
+        if calibration is not None:
+            cal_m1 = calibration["metrics_v1"]
+            cal_m2 = calibration["metrics_v2"]
+            calibration_card = (
+                '<a class="link-card" href="reports/roamly-calibration.html">'
+                '<div class="link-title">Judge calibration vs human labels '
+                f'<span class="badge accent">MAE {_fmt2(cal_m1["mae"])} &rarr; {_fmt2(cal_m2["mae"])}</span> '
+                f'<span class="badge pass">within-1 {_pct(cal_m1["within_one_agreement"])} &rarr; '
+                f'{_pct(cal_m2["within_one_agreement"])}</span></div>'
+                "<p>A strict 12-plan human review found rubric v1 lenient: "
+                f"mean {calibration['v1_mean']:.2f} vs human {calibration['human_mean']:.2f}, "
+                f"Spearman {_fmt2(cal_m1['spearman'])}. Tightening the anchors so material "
+                "defects cap scores lifted Spearman to "
+                f"{_fmt2(cal_m2['spearman'])} and weighted kappa to "
+                f"{_fmt2(cal_m2['quadratic_weighted_kappa'])} on the same saved plans, with no "
+                "new agent runs.</p>"
+                '<span class="link-cta">Open calibration report &rarr;</span></a>'
             )
         roamly_panel = (
             '<section class="panel"><h2>Roamly AI: evaluating my own agent</h2>'
@@ -405,19 +669,21 @@ def _landing_html(
             "duration policy, day count, destinations, plan sections, and follow-up edits; "
             "an LLM judge with a fixed rubric rates open-ended quality. The eval caught a "
             "real missing-origin bug and weather, pacing, and budget quality gaps in Roamly; "
-            "every fix was verified with <code>verdict compare</code>.</p>"
+            "every fix was verified with <code>verdict compare</code>. Run reports keep "
+            "rubric v1 judge scores for comparability; the calibration card shows the "
+            "tightened v2 rubric.</p>"
             '<div class="links">'
             '<a class="link-card" href="reports/roamly.html">'
             '<div class="link-title">Roamly AI run report '
             f'<span class="badge pass">{struct_passed}/{len(plan_results)} plans pass checks</span> '
-            f'<span class="badge accent">judge {pq_passed}/{pq_scored} at 3.5+</span></div>'
+            f'<span class="badge accent">judge {pq_passed}/{pq_scored} at 3.5+ (v1)</span></div>'
             f"<p>{len(roamly)} live tasks: {n_plan} single-turn plan requests, {n_multi} "
             "multi-turn conversations (clarify missing details, then plan; add a day trip), and "
             f"{n_conv} routing and advice cases. Every plan shows a {plan_steps}-node trajectory "
             "timeline with node durations, per-metric Wilson intervals, and the judge's scores "
             "and rationales for all five rubric criteria.</p>"
             '<span class="link-cta">Open Roamly report &rarr;</span></a>'
-            f"{fix_card}{quality_card}</div></section>"
+            f"{fix_card}{quality_card}{calibration_card}</div></section>"
         )
 
     return "\n".join(
@@ -484,6 +750,8 @@ def main() -> None:
             ECHO_RUN,
             CANDIDATE_RUN,
             ROAMLY_RUN,
+            ROAMLY_JUDGE_V2_RUN,
+            HUMAN_LABELS,
             ROAMLY_BEFORE_RUN,
             ROAMLY_AFTER_RUN,
             ROAMLY_QUALITY_BEFORE_RUN,
@@ -503,10 +771,15 @@ def main() -> None:
     echo = load_results(ECHO_RUN)
     candidate = load_results(CANDIDATE_RUN)
     roamly = load_results(ROAMLY_RUN)
+    roamly_v2 = load_results(ROAMLY_JUDGE_V2_RUN)
+    labels = load_labels(HUMAN_LABELS)
     roamly_before = load_results(ROAMLY_BEFORE_RUN)
     roamly_after = load_results(ROAMLY_AFTER_RUN)
     roamly_quality_before = load_results(ROAMLY_QUALITY_BEFORE_RUN)
     roamly_quality_after = load_results(ROAMLY_QUALITY_AFTER_RUN)
+    cal_v1 = build_calibration(labels, roamly)
+    cal_v2 = build_calibration(labels, roamly_v2)
+    calibration = _calibration_summary(cal_v1, cal_v2)
 
     report = compare_runs(
         meeting,
@@ -557,10 +830,24 @@ def main() -> None:
         )
     )
 
+    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    calibration_path = DOCS / "reports" / "roamly-calibration.html"
+    calibration_path.write_text(
+        _calibration_html(cal_v1, cal_v2, generated),
+        encoding="utf-8",
+    )
+    written.append(calibration_path)
+
     index_path = DOCS / "index.html"
     index_path.write_text(
         _landing_html(
-            meeting, calendar, report, roamly, roamly_fix, roamly_quality
+            meeting,
+            calendar,
+            report,
+            roamly,
+            roamly_fix,
+            roamly_quality,
+            calibration=calibration,
         ),
         encoding="utf-8",
     )

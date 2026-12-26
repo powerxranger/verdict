@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Verdict">
+<title>Roamly judge calibration - Verdict</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --accent: #4f46e5;
+  --accent-soft: #eef2ff;
+  --green: #047857;
+  --green-soft: #ecfdf5;
+  --green-border: #a7f3d0;
+  --red: #b91c1c;
+  --red-soft: #fef2f2;
+  --red-border: #fecaca;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --amber-border: #fde68a;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1120;
+    --surface: #111827;
+    --surface-2: #0f172a;
+    --ink: #e5e7eb;
+    --muted: #94a3b8;
+    --border: #1f2937;
+    --accent: #818cf8;
+    --accent-soft: #1e1b4b;
+    --green: #34d399;
+    --green-soft: #052e2b;
+    --green-border: #065f46;
+    --red: #f87171;
+    --red-soft: #3b0a0a;
+    --red-border: #7f1d1d;
+    --amber: #fbbf24;
+    --amber-soft: #3b2404;
+    --amber-border: #78350f;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.1em 0.4em;
+  word-break: break-word;
+}
+.topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.topbar .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+.logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 800;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+main.wrap { padding-top: 32px; padding-bottom: 56px; }
+.hero { margin-bottom: 24px; }
+.hero h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.02em; line-height: 1.15; }
+.hero .meta { margin: 0; color: var(--muted); }
+.hero .meta code { color: var(--ink); }
+h2 { font-size: 18px; letter-spacing: -0.01em; margin: 0 0 12px; }
+h4 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 18px 0 6px; }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+  margin-bottom: 20px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+}
+.card .label { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.card .value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin-top: 4px; line-height: 1.15; }
+.card .value.good { color: var(--green); }
+.card .value.bad { color: var(--red); }
+.card .value.warn { color: var(--amber); }
+.card .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.banner {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 18px 22px;
+  margin-bottom: 20px;
+}
+.banner.pass { background: var(--green-soft); border-color: var(--green-border); }
+.banner.fail { background: var(--red-soft); border-color: var(--red-border); }
+.banner .banner-title { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.banner.pass .banner-title { color: var(--green); }
+.banner.fail .banner-title { color: var(--red); }
+.banner .banner-sub { color: var(--muted); margin-top: 2px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th {
+  text-align: left;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+td { padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--surface-2); }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--muted); }
+.rate { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ci { color: var(--muted); font-size: 12px; margin-left: 6px; white-space: nowrap; }
+.bar { height: 4px; border-radius: 999px; background: var(--border); margin-top: 5px; overflow: hidden; min-width: 90px; }
+.bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.bar.good span { background: var(--green); }
+.bar.bad span { background: var(--red); }
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.badge.pass { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+.badge.fail { background: var(--red-soft); color: var(--red); border-color: var(--red-border); }
+.badge.neutral { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+.badge.warn { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
+.badge.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.badges { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.delta-up { color: var(--green); font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta-down { color: var(--red); font-weight: 600; font-variant-numeric: tabular-nums; }
+.delta-flat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.task-id { font-family: var(--mono); font-size: 0.86em; font-weight: 600; word-break: break-all; }
+details.trace {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  margin-bottom: 10px;
+}
+details.trace > summary {
+  cursor: pointer;
+  padding: 11px 14px;
+  font-weight: 600;
+  user-select: none;
+}
+details.trace[open] > summary { border-bottom: 1px solid var(--border); }
+details.trace > summary:hover { background: var(--surface-2); border-radius: 10px; }
+.trace-body { padding: 4px 16px 18px; }
+details.nested { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; background: var(--surface-2); }
+details.nested > summary { cursor: pointer; padding: 9px 0; font-weight: 600; font-size: 13px; color: var(--muted); }
+details.nested > pre { margin: 0 0 12px; }
+pre.code {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  max-height: 340px;
+}
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.side { min-width: 0; }
+.compact code { white-space: nowrap; }
+.metric-detail { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-word; }
+.side-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 0 6px; }
+.side-title .badge { margin-left: 6px; text-transform: none; letter-spacing: 0; }
+ul.plain { margin: 0; padding-left: 18px; }
+ul.plain li { margin: 3px 0; }
+.empty { color: var(--muted); margin: 0; }
+footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 28px; }
+@media (max-width: 760px) {
+  .wrap { padding: 0 16px; }
+  .grid-2 { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 24px; }
+}
+@media print {
+  body { background: #ffffff; }
+  .topbar { position: static; }
+  .panel, .card, .banner { box-shadow: none; break-inside: avoid; }
+}
+
+.hero .lead { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0; }
+.hero .eyebrow {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+.hero h1 { font-size: 40px; margin-bottom: 12px; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 14px;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.links { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.lead-small { color: var(--muted); margin: 0 0 14px; font-size: 14px; max-width: 780px; }
+a.link-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--surface);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+a.link-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.link-title { font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.link-card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.link-cta { margin-top: auto; padding-top: 6px; color: var(--accent); font-weight: 600; font-size: 13.5px; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.feature h3 { font-size: 14px; margin: 0 0 4px; }
+.feature p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.flow {
+  font-family: var(--mono);
+  font-size: 13px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 0 0 12px;
+}
+.note { color: var(--muted); font-size: 13.5px; margin: 12px 0 0; }
+.cal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.cal-item { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 12px 14px; }
+.cal-item .label { font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.cal-item .v2 { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; margin-top: 4px; line-height: 1.15; }
+.cal-item .v1 { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.cal-item .sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+table.cal td.err-ok { color: var(--green); font-weight: 600; }
+table.cal td.err-near { color: var(--amber); font-weight: 600; }
+table.cal td.err-far { color: var(--red); font-weight: 600; }
+.cal-anchors li { margin: 6px 0; }
+.back-link { color: var(--accent); text-decoration: none; font-weight: 600; }
+@media (max-width: 760px) { .hero h1 { font-size: 30px; } }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="../index.html" style="text-decoration:none;color:inherit"><span class="logo">V</span> Verdict</a><span class="badge accent">Judge calibration</span></div></header>
+<main class="wrap">
+<section class="hero">
+<div class="eyebrow">Human calibration study &middot; Roamly AI</div>
+<h1>Judge calibration: rubric v1 &rarr; v2</h1>
+<p class="lead">A strict 12-plan human review found the original LLM judge lenient: it scored every plan 3.6-4.2 even when a reviewer flagged budget, season, route, or multi-turn defects. Tightening the scoring anchors and adding a material-defect cap improved agreement on the same saved plans, with no new agent runs. <a class="back-link" href="../index.html">&larr; Back to demo</a></p>
+</section>
+<section class="cal-grid"><div class="cal-item"><div class="label">Mean absolute error</div><div class="v2">0.67</div><div class="v1">rubric v1: 0.95</div><div class="sub">1-5 scale, lower is better</div></div><div class="cal-item"><div class="label">Within 1 point</div><div class="v2">75%</div><div class="v1">rubric v1: 50%</div><div class="sub">share of plans within ±1 of the human label</div></div><div class="cal-item"><div class="label">Spearman rank correlation</div><div class="v2">0.53</div><div class="v1">rubric v1: -0.28</div><div class="sub">rank agreement; v1 had a slight negative signal</div></div><div class="cal-item"><div class="label">Quadratic weighted kappa</div><div class="v2">0.38</div><div class="v1">rubric v1: 0.00</div><div class="sub">rounded scores; v1 had no agreement beyond chance</div></div><div class="cal-item"><div class="label">Exact agreement</div><div class="v2">8.3%</div><div class="v1">rubric v1: 25.0%</div><div class="sub">human integer equals the judge&#x27;s fractional mean</div></div><div class="cal-item"><div class="label">Mean score vs human</div><div class="v2">3.47 / 5</div><div class="v1">rubric v1: 4.05 / 5</div><div class="sub">human mean 3.17 / 5</div></div></section>
+<section class="panel" style="margin-top:20px"><h2>Per-plan scores</h2><p class="note" style="margin:0 0 12px">Human labels come from a strict single-reviewer pass using the anchors 5 = would use as-is through 1 = wrong or unusable. Error is the absolute gap from the human label.</p><div class="table-wrap"><table class="cal"><thead><tr><th>Task</th><th class="num">Human</th><th class="num">Judge v1</th><th class="num">v1 error</th><th class="num">Judge v2</th><th class="num">v2 error</th></tr></thead><tbody><tr><td><code>paris-spring-5d</code></td><td class="num">3</td><td class="num">4.20</td><td class="num err-far">1.20</td><td class="num">3.60</td><td class="num err-near">0.60</td></tr><tr><td><code>thailand-island-hop-10d</code></td><td class="num">2</td><td class="num">4.00</td><td class="num err-far">2.00</td><td class="num">3.20</td><td class="num err-far">1.20</td></tr><tr><td><code>japan-cherry-blossoms-7d</code></td><td class="num">2</td><td class="num">4.20</td><td class="num err-far">2.20</td><td class="num">3.20</td><td class="num err-far">1.20</td></tr><tr><td><code>jaipur-long-weekend-3d</code></td><td class="num">4</td><td class="num">4.20</td><td class="num err-ok">0.20</td><td class="num">4.00</td><td class="num err-ok">0.00</td></tr><tr><td><code>portugal-10d</code></td><td class="num">3</td><td class="num">4.20</td><td class="num err-far">1.20</td><td class="num">3.80</td><td class="num err-near">0.80</td></tr><tr><td><code>iceland-ring-road-6d</code></td><td class="num">4</td><td class="num">4.00</td><td class="num err-ok">0.00</td><td class="num">3.20</td><td class="num err-near">0.80</td></tr><tr><td><code>rome-weekend-3d</code></td><td class="num">4</td><td class="num">3.60</td><td class="num err-ok">0.40</td><td class="num">3.40</td><td class="num err-near">0.60</td></tr><tr><td><code>bali-honeymoon-8d</code></td><td class="num">3</td><td class="num">4.00</td><td class="num err-near">1.00</td><td class="num">3.40</td><td class="num err-ok">0.40</td></tr><tr><td><code>nyc-first-trip-5d</code></td><td class="num">4</td><td class="num">4.00</td><td class="num err-ok">0.00</td><td class="num">3.60</td><td class="num err-ok">0.40</td></tr><tr><td><code>rome-date-range-6d</code></td><td class="num">4</td><td class="num">4.00</td><td class="num err-ok">0.00</td><td class="num">3.60</td><td class="num err-ok">0.40</td></tr><tr><td><code>tokyo-clarify-then-plan</code></td><td class="num">3</td><td class="num">4.20</td><td class="num err-far">1.20</td><td class="num">3.40</td><td class="num err-ok">0.40</td></tr><tr><td><code>rome-add-daytrip</code></td><td class="num">2</td><td class="num">4.00</td><td class="num err-far">2.00</td><td class="num">3.20</td><td class="num err-far">1.20</td></tr></tbody></table></div></section>
+<section class="panel"><h2>What changed in rubric v2</h2><ul class="plain cal-anchors"><li><strong>Explicit anchors:</strong> 5 = would use as-is; 4 = good with only cosmetic nits; 3 = usable but needs at least one real fix; 2 = several real problems or one serious defect; 1 = wrong or unusable.</li><li><strong>Material defects cap the score:</strong> budget figures that do not add up, date/season contradictions, unresolved arrival or return logistics, a dropped earlier-turn requirement, needless backtracking, excessive hotel changes, or unjustified upgrades block a 4+ and cap the affected criterion at 3.</li><li><strong>Pre-scoring checks:</strong> add up the budget, verify dates and season against the request and activities, confirm earlier-turn requirements are still respected, and sanity-check the route order against arrival and departure cities.</li><li><strong>Unchanged:</strong> the same five criteria, the same judge model (<code>deepseek-chat</code>), and the same 3.5 pass threshold. Only the 12 saved plans were re-judged (about $0.02; no new Roamly runs).</li></ul></section>
+<section class="panel"><h2>Limitations</h2><ul class="plain"><li><strong>Small sample:</strong> n = 12 plans from one release run, so rank statistics are noisy and one label can move Spearman noticeably.</li><li><strong>Single reviewer:</strong> labels are one strict review against the 1-5 anchors, saved in <code>data/roamly/human_labels.json</code>; they are not a multi-rater consensus.</li><li><strong>In-sample tuning:</strong> rubric v2 was tightened after inspecting these labels, so part of the v1 to v2 gain is in-sample. A held-out label set and a second reviewer are the next step.</li><li><strong>Run reports use rubric v1:</strong> <a href="roamly.html">roamly.html</a> and <a href="../compare/roamly-quality.html">roamly-quality.html</a> keep v1 judge scores so their before/after comparisons stay on one rubric. Under v2 these same 12 release plans average 3.47 / 5 (5/12 at the 3.5 threshold).</li></ul></section>
+<footer>Generated offline by Verdict on 2026-12-26 18:01 UTC. Data is embedded in this file as JSON (<code>#verdict-data</code>).</footer>
+</main>
+<script type="application/json" id="verdict-data">{"kind": "calibration", "generated_at": "2026-12-26 18:01 UTC", "labels": "data/roamly/human_labels.json", "v1": {"metrics": {"mae": 0.95, "exact_agreement": 0.25, "within_one_agreement": 0.5, "spearman": -0.2839, "quadratic_weighted_kappa": 0.0}, "rows": [{"task_id": "paris-spring-5d", "human": 3.0, "judge": 4.2, "judge_rounded": 4, "abs_error": 1.2}, {"task_id": "thailand-island-hop-10d", "human": 2.0, "judge": 4.0, "judge_rounded": 4, "abs_error": 2.0}, {"task_id": "japan-cherry-blossoms-7d", "human": 2.0, "judge": 4.2, "judge_rounded": 4, "abs_error": 2.2}, {"task_id": "jaipur-long-weekend-3d", "human": 4.0, "judge": 4.2, "judge_rounded": 4, "abs_error": 0.2}, {"task_id": "portugal-10d", "human": 3.0, "judge": 4.2, "judge_rounded": 4, "abs_error": 1.2}, {"task_id": "iceland-ring-road-6d", "human": 4.0, "judge": 4.0, "judge_rounded": 4, "abs_error": 0.0}, {"task_id": "rome-weekend-3d", "human": 4.0, "judge": 3.6, "judge_rounded": 4, "abs_error": 0.4}, {"task_id": "bali-honeymoon-8d", "human": 3.0, "judge": 4.0, "judge_rounded": 4, "abs_error": 1.0}, {"task_id": "nyc-first-trip-5d", "human": 4.0, "judge": 4.0, "judge_rounded": 4, "abs_error": 0.0}, {"task_id": "rome-date-range-6d", "human": 4.0, "judge": 4.0, "judge_rounded": 4, "abs_error": 0.0}, {"task_id": "tokyo-clarify-then-plan", "human": 3.0, "judge": 4.2, "judge_rounded": 4, "abs_error": 1.2}, {"task_id": "rome-add-daytrip", "human": 2.0, "judge": 4.0, "judge_rounded": 4, "abs_error": 2.0}]}, "v2": {"metrics": {"mae": 0.6667, "exact_agreement": 0.0833, "within_one_agreement": 0.75, "spearman": 0.531, "quadratic_weighted_kappa": 0.3824}, "rows": [{"task_id": "paris-spring-5d", "human": 3.0, "judge": 3.6, "judge_rounded": 4, "abs_error": 0.6}, {"task_id": "thailand-island-hop-10d", "human": 2.0, "judge": 3.2, "judge_rounded": 3, "abs_error": 1.2}, {"task_id": "japan-cherry-blossoms-7d", "human": 2.0, "judge": 3.2, "judge_rounded": 3, "abs_error": 1.2}, {"task_id": "jaipur-long-weekend-3d", "human": 4.0, "judge": 4.0, "judge_rounded": 4, "abs_error": 0.0}, {"task_id": "portugal-10d", "human": 3.0, "judge": 3.8, "judge_rounded": 4, "abs_error": 0.8}, {"task_id": "iceland-ring-road-6d", "human": 4.0, "judge": 3.2, "judge_rounded": 3, "abs_error": 0.8}, {"task_id": "rome-weekend-3d", "human": 4.0, "judge": 3.4, "judge_rounded": 3, "abs_error": 0.6}, {"task_id": "bali-honeymoon-8d", "human": 3.0, "judge": 3.4, "judge_rounded": 3, "abs_error": 0.4}, {"task_id": "nyc-first-trip-5d", "human": 4.0, "judge": 3.6, "judge_rounded": 4, "abs_error": 0.4}, {"task_id": "rome-date-range-6d", "human": 4.0, "judge": 3.6, "judge_rounded": 4, "abs_error": 0.4}, {"task_id": "tokyo-clarify-then-plan", "human": 3.0, "judge": 3.4, "judge_rounded": 3, "abs_error": 0.4}, {"task_id": "rome-add-daytrip", "human": 2.0, "judge": 3.2, "judge_rounded": 3, "abs_error": 1.2}]}}</script>
+</body>
+</html>

@@ -29,20 +29,21 @@ from verdict.schemas import MetricResult, RunResult
 
 RUBRIC: dict[str, str] = {
     "itinerary_quality": (
-        "The day-by-day plan is coherent, realistically paced, geographically sensible, "
-        "and fits the requested trip length and interests."
+        "The day-by-day plan is coherent, realistically paced, geographically sensible "
+        "(no needless backtracking), and fits the requested trip length and interests."
     ),
     "grounding": (
         "Specific, plausible recommendations (hotels, transit, weather, venues) with no "
-        "obvious fabrications, contradictions, or impossible logistics."
+        "obvious fabrications, contradictions, or impossible logistics; fares, durations, "
+        "and budget arithmetic are internally consistent."
     ),
     "personalization": (
-        "Respects the traveler's origin, budget, season/dates, group composition, and "
-        "stated interests."
+        "Respects the traveler's origin, budget, season/dates, group composition, stated "
+        "interests, and any requirements from earlier turns."
     ),
     "completeness": (
-        "Covers transit, stays, weather, budget, a full daily itinerary, and practical "
-        "recommendations."
+        "Covers transit (including return), stays, weather, budget, a full daily itinerary, "
+        "and practical recommendations."
     ),
     "clarity": "The answer is well organized, readable, and actionable.",
 }
@@ -51,8 +52,28 @@ SYSTEM_PROMPT = (
     "You are a strict, fair reviewer of AI-generated travel plans.\n"
     "Score the plan on five criteria from 1 (poor) to 5 (excellent):\n"
     + "\n".join(f"- {name}: {description}" for name, description in RUBRIC.items())
-    + "\n\nJudge only what is in the response. Do not reward length or polish alone. "
-    "Be calibrated: 3 is acceptable, 4 is strong, 5 is exceptional; use 1-2 for real defects.\n"
+    + "\n\nScore anchors for every criterion:\n"
+    "- 5: would use as-is; nothing worth fixing.\n"
+    "- 4: good; at most cosmetic nits (wording, formatting, a slightly generic tip).\n"
+    "- 3: usable but needs at least one real fix.\n"
+    "- 2: several real problems, or one serious defect.\n"
+    "- 1: wrong, unusable, or contradicts the request.\n\n"
+    "Material defects include: budget figures that do not add up or contradict the stated "
+    "budget; dates or seasons that contradict the request or the recommended activities; "
+    "arrival, transfer, or return-flight logistics left unresolved or infeasible; a "
+    "requirement from an earlier turn that was dropped or contradicted; needless "
+    "backtracking; excessive hotel changes for the trip style; or unjustified upgrades "
+    "the traveler did not ask for.\n"
+    "Cap rule: if a material defect is present, the affected criterion cannot score above "
+    "3, and the overall plan cannot be a 4 or 5. If you mention a material defect in a "
+    "rationale, the score must reflect it. A polished plan with a material defect is not "
+    "a 4.\n\n"
+    "Before scoring, check: (1) whether the budget adds up and fits the traveler's budget; "
+    "(2) whether dates and season are consistent with the request and activities; "
+    "(3) in multi-turn conversations, whether earlier requirements are still respected; "
+    "(4) whether the route order makes sense for the arrival and departure cities.\n"
+    "Judge only what is in the response. Do not reward length or polish alone, and do not "
+    "default to 4: use the full 1-5 range.\n"
     "Return ONLY a JSON object with this exact shape:\n"
     '{"scores": {'
     + ", ".join(f'"{name}": int' for name in RUBRIC)

@@ -34,7 +34,7 @@ Most agent evals are either a one-off script or a heavy platform. Verdict sits i
 - [x] Self-contained HTML reports (`report.html`, `compare.html`)
 - [x] Trajectory rendering: step timelines and tool calls in reports
 - [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and deterministic suite
-- [x] LLM-as-judge plan quality rubric + human calibration tooling
+- [x] LLM-as-judge plan quality rubric + human calibration tooling (12-plan study; rubric v2 tightened for leniency)
 - [x] GitHub Action regression gate
 - [ ] τ-bench retail adapter (pass^k, multi-turn, tool use)
 - [ ] Minimal read-only dashboard
@@ -128,7 +128,8 @@ A ready-to-publish static demo lives in [`docs/`](docs/index.html):
 - `docs/compare/roamly-quality.html` — before/after judge comparison for the Roamly quality fixes
 - `docs/reports/meeting100.html` — 100-task meeting planning run
 - `docs/reports/calendar-pass3.html` — calendar run with pass^3 and trials
-- `docs/reports/roamly.html` — live Roamly AI run with trajectories and judge scores
+- `docs/reports/roamly.html` — live Roamly AI run with trajectories and judge scores (rubric v1)
+- `docs/reports/roamly-calibration.html` — human calibration study: judge rubric v1 vs v2 on the same 12 saved plans
 - `docs/reports/echo.html` — deterministic harness self-check
 
 Rebuild it from the recorded runs in `runs/`:
@@ -242,6 +243,20 @@ Open-ended plan quality is scored by an LLM judge with a fixed rubric:
 `clarity` (1-5 each). The judge sees the traveler request (all turns for
 multi-turn tasks) plus a compact JSON view of the structured plan.
 
+Rubric v2 scores each criterion on explicit anchors: **5** = would use as-is,
+**4** = good with at most cosmetic nits, **3** = usable but needs at least one
+real fix, **2** = several real problems or one serious defect, **1** = wrong or
+unusable. A material defect — budget arithmetic that does not add up, a
+date/season contradiction, unresolved arrival or return logistics, a dropped
+earlier-turn requirement, needless backtracking, excessive hotel changes, or an
+unjustified upgrade — caps the affected criterion at 3 and blocks a 4 or 5
+overall. Before scoring, the judge is told to add up the budget, check
+dates/season against the request and activities, confirm earlier-turn
+requirements still hold, and sanity-check the route order.
+The recorded run reports and comparisons below were scored with rubric v1 (kept
+so their before/after metrics stay on a single rubric); the human calibration
+study shows the impact of v2 on the same plans.
+
 ```bash
 # judge an existing run without re-running the agent
 uv run verdict judge --input runs/roamly-17/results.jsonl --output runs/roamly-17-judged
@@ -276,6 +291,46 @@ uv run verdict calibrate \
 The calibration report includes mean absolute error, exact and within-one
 agreement, Spearman rank correlation, and quadratic weighted kappa. A schema
 example lives in [`data/roamly/human_labels.example.json`](data/roamly/human_labels.example.json).
+
+#### Initial calibration result (12 Roamly release plans)
+
+A strict single-reviewer pass over the 12 release plans (labels in
+[`data/roamly/human_labels.json`](data/roamly/human_labels.json), scored on the
+anchors printed on the label sheet) exposed a leniency problem in rubric v1:
+the judge averaged 4.05/5 while the human mean was 3.17/5, and it gave 4.0-4.2
+to plans the reviewer scored 2-3 for concrete budget, season, route, and
+multi-turn defects. Tightening the anchors and adding the material-defect cap
+(rubric v2), then re-judging the same saved plans with the same judge model and
+no new Roamly runs (about $0.02), improved agreement:
+
+| Metric (12 paired plans) | Judge v1 | Judge v2 |
+|---|---:|---:|
+| Mean absolute error (1-5 scale) | 0.95 | **0.67** |
+| Within 1 point | 50.0% | **75.0%** |
+| Exact agreement | 25.0% | 8.3% |
+| Spearman rank correlation | -0.28 | **0.53** |
+| Quadratic weighted kappa (rounded) | 0.00 | **0.38** |
+| Mean judge score (human mean: 3.17) | 4.05 | 3.47 |
+| Plans at the 3.5 pass threshold | 12/12 | 5/12 |
+
+Exact agreement compares the human integer with the judge's fractional mean, so
+it mostly reflects rounding. Caveats: n = 12 from one release run, the labels
+are one strict reviewer's judgment, and rubric v2 was tightened after inspecting
+these labels, so part of the gain is in-sample. The next step is a held-out
+label set and a second reviewer. Full per-plan table:
+[`docs/reports/roamly-calibration.html`](docs/reports/roamly-calibration.html).
+
+Reproduce the v2 calibration from the saved release run:
+
+```bash
+uv run verdict judge \
+  --input runs/roamly-17-release/results.jsonl \
+  --output runs/roamly-17-release-judged-v2
+uv run verdict calibrate \
+  --labels data/roamly/human_labels.json \
+  --predictions runs/roamly-17-release-judged-v2/results.jsonl \
+  --output runs/roamly-17-release-calibration-v2
+```
 
 ### Keeping eval costs down
 
@@ -521,6 +576,15 @@ and `tokyo-clarify-then-plan` 3.2 → 4.2), 14 unchanged. See
 [`docs/compare/roamly-quality.html`](docs/compare/roamly-quality.html) for the
 side-by-side comparison.
 
+> **Judge rubric note:** All judge metrics in the Roamly sections above use
+> rubric v1 so each before/after comparison stays on one rubric. The human
+> calibration study later found v1 lenient: re-judging the same 12 saved release
+> plans with rubric v2 gives a mean of 3.47/5 (5/12 at the 3.5 threshold) and
+> much better agreement with strict human labels (within-one 75%, Spearman 0.53,
+> vs 50% and -0.28 under v1). This is a judge recalibration on unchanged agent
+> outputs, not a change in Roamly's plan quality. See
+> [`docs/reports/roamly-calibration.html`](docs/reports/roamly-calibration.html).
+
 ## Design principles
 
 1. **Make the metric trustworthy before making it pretty.** No dashboard until the scoring is reproducible.
@@ -536,7 +600,7 @@ side-by-side comparison.
 3. ~~Self-contained HTML report.~~
 4. ~~GitHub Action regression gate.~~
 5. ~~Trajectory rendering + Roamly AI adapter + deterministic suite.~~
-6. ~~LLM-as-judge rubric + calibration tooling.~~ Run a human labeling study and tune the judge.
+6. ~~LLM-as-judge rubric + calibration tooling.~~ 12-plan human calibration study and rubric v2 tightening done. Next: a larger held-out label set and a second reviewer.
 7. τ-bench retail adapter + multi-turn tool-use traces.
 8. Minimal read-only dashboard.
 

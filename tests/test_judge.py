@@ -21,6 +21,8 @@ from verdict.calibration import (
 )
 from verdict.cli import app
 from verdict.judge import (
+    RUBRIC,
+    SYSTEM_PROMPT,
     PlanJudge,
     _task_message,
     build_judge_payload,
@@ -140,6 +142,25 @@ def _plan_result(task_id: str = "a", *, response_type: str = "plan") -> RunResul
         started_at="2026-01-01T00:00:00+00:00",
         finished_at="2026-01-01T00:00:01+00:00",
     )
+
+
+def test_judge_prompt_defines_strict_anchors_and_defect_cap() -> None:
+    assert set(RUBRIC) == {
+        "itinerary_quality",
+        "grounding",
+        "personalization",
+        "completeness",
+        "clarity",
+    }
+    assert "5: would use as-is; nothing worth fixing." in SYSTEM_PROMPT
+    assert "4: good; at most cosmetic nits" in SYSTEM_PROMPT
+    assert "3: usable but needs at least one real fix." in SYSTEM_PROMPT
+    assert "Cap rule:" in SYSTEM_PROMPT
+    assert "the overall plan cannot be a 4 or 5" in SYSTEM_PROMPT
+    assert "the score must reflect it" in SYSTEM_PROMPT
+    assert "budget figures that do not add up" in SYSTEM_PROMPT
+    assert "earlier requirements are still respected" in SYSTEM_PROMPT
+    assert "do not default to 4" in SYSTEM_PROMPT
 
 
 def test_parse_judge_response_accepts_fenced_json() -> None:
