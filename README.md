@@ -203,7 +203,7 @@ The default is `prompt_5shot`, matching the benchmark's few-shot setting. Use `-
 
 ## Roamly AI (own agent)
 
-[Roamly AI](https://github.com/powerxranger/roamly-ai) is a separate LangGraph
+[Roamly AI](https://github.com/powerxranger/roamly-ai) ([live app](https://roamly-frontend-eight.vercel.app/)) is a separate LangGraph
 travel-planning project (FastAPI backend + React frontend). It streams two
 parallel planning lanes: a `trip_branch` subgraph (flights / hotels / weather →
 itinerary) and an `essentials` lane, joined by a `finalize` step. The `roamly`
