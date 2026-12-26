@@ -302,6 +302,10 @@ uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/
   `SEARCH_CACHE_TTL_HOURS` (0 disables). The cache lives in Postgres in
   production, so free-plan restarts keep it warm; `GET /health` reports the
   active cache backend and unexpired entry count.
+- **Essentials caching & slim spec:** Roamly caches the generated destination
+  essentials block per destination for 30 days (`ESSENTIALS_CACHE_TTL_HOURS`),
+  so repeats skip both searches and the synthesis call entirely; on a miss the
+  output spec is kept lean (5 phrases, 3 tips, max 1,600 output tokens).
 - **Off-peak DeepSeek:** off-peak is half price. Peak is 01:00-04:00 and
   06:00-10:00 UTC on weekdays, so schedule big eval runs outside those windows
   (or on weekends).
