@@ -423,10 +423,12 @@ plan (duration and destination carried over from turn 1). See
 [`docs/compare/roamly-fix.html`](docs/compare/roamly-fix.html) for the
 side-by-side comparison.
 
-### Quality fixes: weather, grounding, pacing, and budgets
+### Quality fixes: weather, grounding, pacing, budgets, and road trips
 
-The judge's rationales exposed four plan-quality gaps. Roamly fixes `a7284d0`,
-`f6edf2f`, and `fab62b5`:
+The judge's rationales exposed four plan-quality gaps, then a road-trip stress
+test exposed a fifth. Roamly fixes `a7284d0`, `f6edf2f`, `fab62b5`, `414acea`,
+`7f2fb4c`, `67ba0e8`, `c8b1ae2`, and `73fad6f` (plus PRs #46/#47 merged
+alongside):
 
 - **Weather provenance:** OpenWeather's live forecast only covers about five
   days. It is now used only when the trip dates fall inside that window;
@@ -437,34 +439,47 @@ The judge's rationales exposed four plan-quality gaps. Roamly fixes `a7284d0`,
   a word-boundary heuristic remains only as a fallback for older state. Vague
   duration words such as "weekend" no longer become an assumed season, and the
   weather prompt forbids inventing temperatures or contradicting the data.
-- **Multi-city stays:** for multi-city trips the three hotels are distributed
-  across the cities the itinerary visits (for example Tokyo and Kyoto) and each
-  hotel names its city.
+- **Multi-city and route stays:** hotels are grouped by base city with explicit
+  city and nights fields (PR #46), and road-trip stays are spread along the
+  route instead of concentrated in the arrival city.
 - **Realistic pacing:** daily load caps (2-3 anchor activities; no more than
-  about 3-4 hours of intercity driving on activity days), a realistic regional
-  route when the requested duration is too short for a classic loop, a light
-  departure day with an airport buffer, and seasonal highlights aligned to the
-  stated dates.
+  about 3-4 hours of intercity driving on activity days), transfer days when a
+  leg exceeds 3 hours, a light arrival day even on short flights, a light
+  departure day with an airport buffer, seasonal highlights aligned to the
+  stated dates, and explicit final-day edits (such as "add Pompeii on Day 3")
+  honoured with realistic timing and cost.
+- **Honest road-trip scope:** a 6-day Iceland Ring Road request is no longer
+  crammed into impossible driving days or mislabelled. The plan is titled for
+  what it actually covers ("Iceland: South Coast & Golden Circle"), opens the
+  overview with the trade-off (the full Ring Road comfortably needs 7-8 days),
+  and repeats it in recommendations.
 - **Budget reconciliation:** the budget states whether it is a party total or
-  per person, itemises transit, nights x nightly rate, food, local transport,
-  and buffer, uses one currency, and must sum exactly.
+  per person, itemises transit, nights x nightly rate (midpoint of the listed
+  range; an N-day trip has N-1 nights), food, local transport, and buffer, uses
+  one currency with converted rates, and must sum exactly.
+- **Search resilience:** during testing the Tavily plan quota ran out and the
+  MCP tool returned its error as a normal text payload; the weather agent then
+  produced an empty weather block. The search wrapper now raises on error
+  payloads so every agent uses its fallback, and weather falls back to
+  clearly-labelled general seasonal guidance with an automatic empty-output
+  retry.
 
 | Judge metric (same 17 tasks) | Before | After |
 |---|---:|---:|
-| `plan_quality` pass rate (>= 3.5 / 5) | 84.6% (11/13) | 91.7% (11/12) |
+| `plan_quality` pass rate (>= 3.5 / 5) | 84.6% (11/13) | **100.0% (12/12)** |
 | Mean quality | 3.88 / 5 | 4.05 / 5 |
-| Grounding | 3.4 / 5 | 3.8 / 5 |
-| Personalization | 3.8 / 5 | 3.9 / 5 |
-| Completeness | 4.5 / 5 | 4.8 / 5 |
-| Deterministic checks passing | 16 / 17 | 17 / 17 |
-| Mean latency per run | 20.2 s | 18.0 s |
+| Grounding | 3.4 / 5 | **3.9 / 5** |
+| Personalization | 3.8 / 5 | 4.0 / 5 |
+| Completeness | 4.5 / 5 | 4.4 / 5 |
+| Itinerary quality | 3.8 / 5 | 3.9 / 5 |
+| Deterministic checks passing | 16 / 17 | **17 / 17** |
+| Mean plan latency | 24.1 s | 19.3 s |
 
-The Tokyo/Kyoto multi-turn plan moved from 3.2/5 to 4.2/5, and the NYC, Rome
-date-range, Bali, and Thailand plans also improved. The 6-day Iceland Ring Road
-remains the judge's one failure (3.2/5: a South Coast route still titled "Ring
-Road" plus an over-long final drive day) and varied between 3.0 and 3.8 across
-runs. See [`docs/compare/roamly-quality.html`](docs/compare/roamly-quality.html)
-for the side-by-side comparison.
+`verdict compare` on the judged baseline vs the release run: **0 regressions,
+3 improvements** (`clarify-missing-origin`, `iceland-ring-road-6d` 3.0 → 4.0,
+and `tokyo-clarify-then-plan` 3.2 → 4.2), 14 unchanged. See
+[`docs/compare/roamly-quality.html`](docs/compare/roamly-quality.html) for the
+side-by-side comparison.
 
 ## Design principles
 

@@ -29,11 +29,11 @@ MEETING_RUN = RUNS / "meeting100-stratified" / "results.jsonl"
 CALENDAR_RUN = RUNS / "calendar5-pass3" / "results.jsonl"
 ECHO_RUN = RUNS / "echo" / "results.jsonl"
 CANDIDATE_RUN = RUNS / "candidate-regression.jsonl"
-ROAMLY_RUN = RUNS / "roamly-17-final-judged" / "results.jsonl"
+ROAMLY_RUN = RUNS / "roamly-17-release-judged" / "results.jsonl"
 ROAMLY_BEFORE_RUN = RUNS / "roamly-17" / "results.jsonl"
 ROAMLY_AFTER_RUN = RUNS / "roamly-17-after" / "results.jsonl"
 ROAMLY_QUALITY_BEFORE_RUN = RUNS / "roamly-17-judged" / "results.jsonl"
-ROAMLY_QUALITY_AFTER_RUN = RUNS / "roamly-17-final-judged" / "results.jsonl"
+ROAMLY_QUALITY_AFTER_RUN = RUNS / "roamly-17-release-judged" / "results.jsonl"
 
 LANDING_CSS = """
 .hero .lead { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0; }

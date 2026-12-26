@@ -1,5 +1,5 @@
 {
-  "_comment": "EXAMPLE ONLY. Copy this file to human_labels.json, replace the numbers with your own 1-5 ratings from the label sheet, then run: uv run verdict calibrate --labels data/roamly/human_labels.json --predictions runs/roamly-17-final-judged/results.jsonl --output runs/roamly-17-final-calibration",
+  "_comment": "EXAMPLE ONLY. Copy this file to human_labels.json, replace the numbers with your own 1-5 ratings from the label sheet, then run: uv run verdict calibrate --labels data/roamly/human_labels.json --predictions runs/roamly-17-release-judged/results.jsonl --output runs/roamly-17-release-calibration",
   "paris-spring-5d": 4,
   "thailand-island-hop-10d": 4,
   "japan-cherry-blossoms-7d": 4,
