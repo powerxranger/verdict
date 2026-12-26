@@ -425,15 +425,18 @@ side-by-side comparison.
 
 ### Quality fixes: weather, grounding, pacing, and budgets
 
-The judge's rationales exposed four plan-quality gaps. Roamly fixes `a7284d0`
-and `f6edf2f`:
+The judge's rationales exposed four plan-quality gaps. Roamly fixes `a7284d0`,
+`f6edf2f`, and `fab62b5`:
 
 - **Weather provenance:** OpenWeather's live forecast only covers about five
   days. It is now used only when the trip dates fall inside that window;
   otherwise the weather agent grounds seasonal climate with live web search and
-  tells the planner not to present it as a daily forecast. Vague duration words
-  such as "weekend" no longer become an assumed season, and the weather prompt
-  forbids inventing temperatures or contradicting the data.
+  tells the planner not to present it as a daily forecast. The router emits a
+  structured `timeline_precision` (`exact` / `month` / `season` /
+  `unspecified`) so date classification is model-driven rather than a wordlist;
+  a word-boundary heuristic remains only as a fallback for older state. Vague
+  duration words such as "weekend" no longer become an assumed season, and the
+  weather prompt forbids inventing temperatures or contradicting the data.
 - **Multi-city stays:** for multi-city trips the three hotels are distributed
   across the cities the itinerary visits (for example Tokyo and Kyoto) and each
   hotel names its city.
