@@ -10,7 +10,7 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from verdict.agents.roamly import RoamlyAgent
+from verdict.agents.roamly import RoamlyAgent, _sum_usage
 from verdict.cli import app
 from verdict.report import write_jsonl
 from verdict.schemas import MetricResult, RunResult, Task, Trace
@@ -183,6 +183,68 @@ def test_roamly_agent_pairs_node_start_and_complete_timing() -> None:
     # A completion without a matching start keeps its completion time only.
     assert by_name["itinerary"].started_at is None
     assert by_name["itinerary"].finished_at == 11.0
+
+
+def test_roamly_agent_records_usage_and_estimated_cost() -> None:
+    result = _plan_result(days=3)
+    result["usage"] = {
+        "prompt_tokens": 10000,
+        "completion_tokens": 2000,
+        "cached_tokens": 1000,
+        "llm_calls": 6,
+        "model": "deepseek-flash",
+        "by_node": {
+            "itinerary": {"prompt_tokens": 6000, "completion_tokens": 1500}
+        },
+    }
+    agent = RoamlyAgent(base_url="http://roamly.test", transport=_transport(result))
+
+    trace = asyncio.run(
+        agent.run(Task(id="rome", input={"message": "Plan 3 days in Rome"}))
+    )
+
+    assert trace.metadata["usage"]["prompt_tokens"] == 10000
+    assert trace.metadata["usage"]["total_tokens"] == 12000
+    assert trace.metadata["usage"]["by_node"]["itinerary"]["prompt_tokens"] == 6000
+    # 9000 uncached * $0.30 + 1000 cached * $0.006 + 2000 output * $1.20 per 1M.
+    assert trace.cost_usd == 0.005106
+    asyncio.run(agent.aclose())
+
+
+def test_sum_usage_merges_turns() -> None:
+    merged = _sum_usage(
+        [
+            {
+                "prompt_tokens": 100,
+                "completion_tokens": 20,
+                "cached_tokens": 0,
+                "llm_calls": 1,
+                "model": "deepseek-flash",
+                "by_node": {"router": {"prompt_tokens": 100, "completion_tokens": 20}},
+            },
+            {
+                "prompt_tokens": 200,
+                "completion_tokens": 50,
+                "cached_tokens": 10,
+                "llm_calls": 6,
+                "model": "deepseek-flash",
+                "by_node": {
+                    "itinerary": {"prompt_tokens": 200, "completion_tokens": 50}
+                },
+            },
+        ]
+    )
+    assert merged is not None
+    assert merged["prompt_tokens"] == 300
+    assert merged["completion_tokens"] == 70
+    assert merged["total_tokens"] == 370
+    assert merged["llm_calls"] == 7
+    assert merged["cached_tokens"] == 10
+    assert merged["model"] == "deepseek-flash"
+    assert merged["by_node"]["router"]["prompt_tokens"] == 100
+    assert merged["by_node"]["itinerary"]["completion_tokens"] == 50
+    assert _sum_usage([]) is None
+    assert _sum_usage([None, "bad"]) is None
 
 
 def test_roamly_agent_reuses_guest_token() -> None:

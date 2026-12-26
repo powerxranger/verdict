@@ -26,9 +26,66 @@ from typing import Any
 
 import httpx
 
+from verdict.pricing import estimate_cost
 from verdict.schemas import Step, Task, Trace
 
 DEFAULT_ROAMLY_URL = "https://roamly-backend-40vo.onrender.com"
+
+
+def _sum_usage(usages: list[Any]) -> dict[str, Any] | None:
+    """Merge the usage summaries returned by each Roamly turn."""
+    totals = {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "llm_calls": 0,
+    }
+    by_node: dict[str, dict[str, int]] = {}
+    models: list[str] = []
+    found = False
+
+    for usage in usages:
+        if not isinstance(usage, dict):
+            continue
+        found = True
+        totals["prompt_tokens"] += int(usage.get("prompt_tokens") or 0)
+        totals["completion_tokens"] += int(usage.get("completion_tokens") or 0)
+        totals["cached_tokens"] += int(usage.get("cached_tokens") or 0)
+        totals["llm_calls"] += int(usage.get("llm_calls") or 0)
+        model = usage.get("model")
+        if model and str(model) not in models:
+            models.append(str(model))
+        for node, values in (usage.get("by_node") or {}).items():
+            if not isinstance(values, dict):
+                continue
+            bucket = by_node.setdefault(
+                str(node), {"prompt_tokens": 0, "completion_tokens": 0}
+            )
+            bucket["prompt_tokens"] += int(values.get("prompt_tokens") or 0)
+            bucket["completion_tokens"] += int(values.get("completion_tokens") or 0)
+
+    if not found:
+        return None
+    merged: dict[str, Any] = dict(totals)
+    merged["total_tokens"] = totals["prompt_tokens"] + totals["completion_tokens"]
+    if by_node:
+        merged["by_node"] = by_node
+    if models:
+        merged["model"] = models[0] if len(models) == 1 else ", ".join(models)
+    return merged
+
+
+def _usage_cost(usage: dict[str, Any] | None) -> float | None:
+    """Estimate USD cost from a Roamly usage summary (None when unknown)."""
+    if not usage:
+        return None
+    model = str(usage.get("model") or "deepseek-flash")
+    return estimate_cost(
+        model,
+        int(usage.get("prompt_tokens") or 0),
+        int(usage.get("completion_tokens") or 0),
+        cache_hit_tokens=int(usage.get("cached_tokens") or 0),
+    )
 
 
 class RoamlyAgent:
@@ -224,6 +281,7 @@ class RoamlyAgent:
         steps: list[Step] = []
         response_types: list[Any] = []
         turn_llm_calls: list[int] = []
+        usages: list[Any] = []
         thread_id: str | None = None
         result: dict[str, Any] | None = None
         turn_offset = 0.0
@@ -251,6 +309,8 @@ class RoamlyAgent:
                 calls = turn_result.get("llm_calls")
                 if isinstance(calls, (int, float)):
                     turn_llm_calls.append(int(calls))
+                if isinstance(turn_result.get("usage"), dict):
+                    usages.append(turn_result["usage"])
                 if turn_result.get("thread_id"):
                     thread_id = str(turn_result["thread_id"])
                 result = turn_result
@@ -258,6 +318,8 @@ class RoamlyAgent:
             if result is None:
                 raise RuntimeError("Roamly returned no result")
             latency_ms = int((time.perf_counter() - started) * 1000)
+            usage = _sum_usage(usages)
+            cost_usd = _usage_cost(usage)
             metadata: dict[str, Any] = {
                 "base_url": self.base_url,
                 "stream": self.stream,
@@ -270,6 +332,8 @@ class RoamlyAgent:
                 "turns": len(messages),
                 "response_types": response_types,
             }
+            if usage is not None:
+                metadata["usage"] = usage
             return Trace(
                 task_id=task.id,
                 input=task.input,
@@ -277,6 +341,7 @@ class RoamlyAgent:
                 expected=task.expected,
                 steps=steps,
                 latency_ms=latency_ms,
+                cost_usd=cost_usd,
                 metadata=metadata,
             )
         except Exception as exc:  # an agent failure is a failed eval run, not a crash

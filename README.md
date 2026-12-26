@@ -305,6 +305,12 @@ uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/
 - **Off-peak DeepSeek:** off-peak is half price. Peak is 01:00-04:00 and
   06:00-10:00 UTC on weekdays, so schedule big eval runs outside those windows
   (or on weekends).
+- **Token visibility:** Roamly returns a per-request `usage` breakdown (prompt,
+  completion, cached tokens, and per-node totals). Verdict stores it in
+  `trace.metadata["usage"]` and estimates `cost_usd`, so Roamly runs now show
+  real cost columns. A typical plan is roughly 20k prompt + 4k completion
+  tokens (~$0.008 at peak deepseek-flash rates); search snippets are compacted
+  before prompts to keep input tokens down.
 - **CI:** the Eval gate skips docs-only changes via `paths-ignore`, and its live
   gates use the stored 10-task baselines.
 
