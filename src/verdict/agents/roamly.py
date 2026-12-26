@@ -1,8 +1,15 @@
 """Roamly AI agent adapter.
 
 Calls Roamly's HTTP API (guest profile + travel planning) and captures the
-LangGraph ``node_complete`` events from the streaming endpoint as Verdict trace
-steps, so agentic runs get a node-level timeline.
+LangGraph streaming events as Verdict trace steps:
+
+- ``node_start`` / ``node_complete`` events are paired so each step records when
+  it started, when it finished, and any node metadata (for example the router's
+  intent classification).
+- Tasks may be single-turn (``input.message``) or multi-turn (``input.turns``).
+  Multi-turn tasks send every message on the same Roamly thread, record each
+  turn's steps and response type, and keep the final turn's result as the trace
+  output.
 
 Environment overrides:
     ROAMLY_API_BASE_URL   backend base URL (defaults to the live demo backend)
@@ -77,7 +84,7 @@ class RoamlyAgent:
             return self._token
 
     async def _stream_plan(
-        self, message: str, token: str
+        self, message: str, token: str, thread_id: str | None = None
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         client = self._get_client()
         started = time.perf_counter()
@@ -87,11 +94,14 @@ class RoamlyAgent:
             "Authorization": f"Bearer {token}",
             "Accept": "text/event-stream",
         }
+        payload: dict[str, Any] = {"message": message}
+        if thread_id:
+            payload["thread_id"] = thread_id
 
         async with client.stream(
             "POST",
             f"{self.base_url}/api/travel/stream",
-            json={"message": message},
+            json=payload,
             headers=headers,
         ) as response:
             if response.status_code >= 400:
@@ -124,13 +134,16 @@ class RoamlyAgent:
         return result, events
 
     async def _post_plan(
-        self, message: str, token: str
+        self, message: str, token: str, thread_id: str | None = None
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         client = self._get_client()
         started = time.perf_counter()
+        payload: dict[str, Any] = {"message": message}
+        if thread_id:
+            payload["thread_id"] = thread_id
         response = await client.post(
             f"{self.base_url}/api/travel",
-            json={"message": message},
+            json=payload,
             headers={"Authorization": f"Bearer {token}"},
         )
         response.raise_for_status()
@@ -142,13 +155,23 @@ class RoamlyAgent:
             {"event": "complete", "result": data, "_elapsed_ms": elapsed_ms}
         ]
 
-    def _build_trace(
+    def _turn_steps(
         self,
-        task: Task,
-        result: dict[str, Any],
         events: list[dict[str, Any]],
-        latency_ms: int,
-    ) -> Trace:
+        *,
+        turn_offset: float,
+        turn: int | None,
+    ) -> list[Step]:
+        """Build trace steps from one turn's node_start/node_complete events."""
+        starts: dict[str, list[float]] = {}
+        for event in events:
+            if event.get("event") != "node_start":
+                continue
+            node = str(event.get("node") or "")
+            elapsed = event.get("_elapsed_ms")
+            if node and isinstance(elapsed, (int, float)):
+                starts.setdefault(node, []).append(float(elapsed))
+
         steps: list[Step] = []
         for event in events:
             if event.get("event") != "node_complete":
@@ -161,70 +184,127 @@ class RoamlyAgent:
                 if key not in {"event", "node", "_elapsed_ms"}
             }
             extra["elapsed_ms"] = elapsed
+            if turn is not None:
+                extra["turn"] = turn
+
+            pending_starts = starts.get(node) or []
+            start_ms = pending_starts.pop(0) if pending_starts else None
+            started_at = (
+                round(turn_offset + float(start_ms) / 1000, 3)
+                if isinstance(start_ms, (int, float))
+                else None
+            )
+            finished_at = (
+                round(turn_offset + float(elapsed) / 1000, 3)
+                if isinstance(elapsed, (int, float))
+                else None
+            )
             steps.append(
                 Step(
                     name=node,
                     status="ok",
-                    finished_at=(
-                        round(elapsed / 1000, 3)
-                        if isinstance(elapsed, (int, float))
-                        else None
-                    ),
+                    started_at=started_at,
+                    finished_at=finished_at,
                     metadata=extra,
                 )
             )
-
-        metadata: dict[str, Any] = {
-            "base_url": self.base_url,
-            "stream": self.stream,
-            "response_type": result.get("response_type"),
-            "thread_id": result.get("thread_id"),
-            "destination": result.get("destination"),
-            "llm_calls": result.get("llm_calls"),
-        }
-        return Trace(
-            task_id=task.id,
-            input=task.input,
-            output=result,
-            expected=task.expected,
-            steps=steps,
-            latency_ms=latency_ms,
-            metadata=metadata,
-        )
+        return steps
 
     async def run(self, task: Task) -> Trace:
-        message = str(task.input.get("message") or task.input.get("prompt") or "")
+        raw_turns = task.input.get("turns")
+        if isinstance(raw_turns, list) and raw_turns:
+            messages = [str(item) for item in raw_turns]
+        else:
+            messages = [
+                str(task.input.get("message") or task.input.get("prompt") or "")
+            ]
+        multi_turn = len(messages) > 1
+
         started = time.perf_counter()
+        steps: list[Step] = []
+        response_types: list[Any] = []
+        turn_llm_calls: list[int] = []
+        thread_id: str | None = None
+        result: dict[str, Any] | None = None
+        turn_offset = 0.0
 
         try:
             token = await self._ensure_token()
-            if self.stream:
-                result, events = await self._stream_plan(message, token)
-            else:
-                result, events = await self._post_plan(message, token)
+            for index, message in enumerate(messages, start=1):
+                turn_offset = time.perf_counter() - started
+                if self.stream:
+                    turn_result, events = await self._stream_plan(
+                        message, token, thread_id=thread_id
+                    )
+                else:
+                    turn_result, events = await self._post_plan(
+                        message, token, thread_id=thread_id
+                    )
+                steps.extend(
+                    self._turn_steps(
+                        events,
+                        turn_offset=turn_offset,
+                        turn=index if multi_turn else None,
+                    )
+                )
+                response_types.append(turn_result.get("response_type"))
+                calls = turn_result.get("llm_calls")
+                if isinstance(calls, (int, float)):
+                    turn_llm_calls.append(int(calls))
+                if turn_result.get("thread_id"):
+                    thread_id = str(turn_result["thread_id"])
+                result = turn_result
+
+            if result is None:
+                raise RuntimeError("Roamly returned no result")
             latency_ms = int((time.perf_counter() - started) * 1000)
-            return self._build_trace(task, result, events, latency_ms)
+            metadata: dict[str, Any] = {
+                "base_url": self.base_url,
+                "stream": self.stream,
+                "response_type": result.get("response_type"),
+                "thread_id": result.get("thread_id"),
+                "destination": result.get("destination"),
+                "llm_calls": (
+                    sum(turn_llm_calls) if turn_llm_calls else result.get("llm_calls")
+                ),
+                "turns": len(messages),
+                "response_types": response_types,
+            }
+            return Trace(
+                task_id=task.id,
+                input=task.input,
+                output=result,
+                expected=task.expected,
+                steps=steps,
+                latency_ms=latency_ms,
+                metadata=metadata,
+            )
         except Exception as exc:  # an agent failure is a failed eval run, not a crash
             latency_ms = int((time.perf_counter() - started) * 1000)
             error = f"{type(exc).__name__}: {exc}"
+            steps.append(
+                Step(
+                    name="roamly_request",
+                    status="error",
+                    error=error,
+                    started_at=round(turn_offset, 3),
+                    finished_at=round(latency_ms / 1000, 3),
+                    metadata={"turn": len(response_types) + 1},
+                )
+            )
             return Trace(
                 task_id=task.id,
                 input=task.input,
                 output=None,
                 expected=task.expected,
                 latency_ms=latency_ms,
-                steps=[
-                    Step(
-                        name="roamly_request",
-                        status="error",
-                        error=error,
-                        started_at=0.0,
-                        finished_at=round(latency_ms / 1000, 3),
-                    )
-                ],
+                steps=steps,
                 metadata={
                     "base_url": self.base_url,
                     "stream": self.stream,
                     "error": error,
+                    "turns": len(messages),
+                    "response_types": response_types,
+                    "failed_turn": len(response_types) + 1,
                 },
             )

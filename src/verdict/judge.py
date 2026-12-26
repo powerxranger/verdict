@@ -313,6 +313,21 @@ class PlanJudge:
         return metrics
 
 
+def _task_message(trace_input: dict[str, Any]) -> str:
+    """Traveler message for the judge, including earlier turns for multi-turn tasks."""
+    turns = trace_input.get("turns")
+    if isinstance(turns, list) and len(turns) > 1:
+        lines = "\n".join(
+            f"Turn {index}: {text}" for index, text in enumerate(turns, start=1)
+        )
+        return (
+            "This was a multi-turn conversation. The traveler said:\n"
+            f"{lines}\n"
+            "The final assistant response to review is the JSON view below."
+        )
+    return str(trace_input.get("message") or trace_input.get("prompt") or "")
+
+
 async def judge_results(
     results: list[RunResult],
     judge: PlanJudge,
@@ -328,9 +343,7 @@ async def judge_results(
             return
         if output.get("response_type") != "plan" or not isinstance(output.get("plan"), dict):
             return
-        message = str(
-            result.trace.input.get("message") or result.trace.input.get("prompt") or ""
-        )
+        message = _task_message(result.trace.input)
         async with semaphore:
             metrics = await judge.judge_plan(message, output)
         # Replace any previous judge metrics so re-judging is idempotent.

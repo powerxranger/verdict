@@ -33,7 +33,7 @@ Most agent evals are either a one-off script or a heavy platform. Verdict sits i
 - [x] `--dry-run` mode for inspecting tasks without spending tokens
 - [x] Self-contained HTML reports (`report.html`, `compare.html`)
 - [x] Trajectory rendering: step timelines and tool calls in reports
-- [x] Roamly AI adapter: HTTP/SSE agent with node-level steps + deterministic suite
+- [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and deterministic suite
 - [x] LLM-as-judge plan quality rubric + human calibration tooling
 - [x] GitHub Action regression gate
 - [ ] τ-bench retail adapter (pass^k, multi-turn, tool use)
@@ -126,7 +126,7 @@ A ready-to-publish static demo lives in [`docs/`](docs/index.html):
 - `docs/compare/regression.html` — regression report with side-by-side traces
 - `docs/reports/meeting100.html` — 100-task meeting planning run
 - `docs/reports/calendar-pass3.html` — calendar run with pass^3 and trials
-- `docs/reports/roamly-11.html` — live Roamly AI run with trajectories and judge scores
+- `docs/reports/roamly.html` — live Roamly AI run with trajectories and judge scores
 - `docs/reports/echo.html` — deterministic harness self-check
 
 Rebuild it from the recorded runs in `runs/`:
@@ -201,36 +201,48 @@ The default is `prompt_5shot`, matching the benchmark's few-shot setting. Use `-
 ## Roamly AI (own agent)
 
 [Roamly AI](https://github.com/powerxranger/roamly-ai) is a separate LangGraph
-travel-planning project (FastAPI backend + React frontend). The `roamly` suite
-evaluates the deployed agent end to end over its HTTP API:
+travel-planning project (FastAPI backend + React frontend). It streams two
+parallel planning lanes: a `trip_branch` subgraph (flights / hotels / weather →
+itinerary) and an `essentials` lane, joined by a `finalize` step. The `roamly`
+suite evaluates the deployed agent end to end over its HTTP API:
 
 ```bash
-uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-11
+uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-17
 ```
 
 - **Agent:** `RoamlyAgent` creates a guest profile, calls `/api/travel/stream`,
-  and records every `node_complete` LangGraph event as a trace step with a
-  timestamp. Reports show a 7-node timeline per plan (router → research →
-  flights / hotels / weather / essentials → itinerary). Agent failures become
-  failed traces instead of crashing the run.
-- **Tasks:** [`data/roamly/tasks.json`](data/roamly/tasks.json) — 8 trip
-  requests with explicit origins, plus off-topic, travel-advice, and
-  missing-origin routing cases.
+  and pairs `node_start` with `node_complete` events so every trace step records
+  its start, completion, and duration. Plans show a 6-node timeline with real
+  per-node durations (router → flights / hotels / weather / essentials →
+  itinerary). Agent failures become failed traces instead of crashing the run.
+- **Multi-turn tasks:** a task may define `turns` instead of a single `message`.
+  Every turn is sent on the same Roamly thread, and
+  `trace.metadata["response_types"]` records each turn's response type. This
+  covers the clarification flow (missing origin or duration → conversation →
+  complete details → plan) and follow-up edits ("add a day trip to Pompeii on
+  Day 3").
+- **Tasks:** [`data/roamly/tasks.json`](data/roamly/tasks.json) — 17 live tasks:
+  10 single-turn plans (including Roamly's landing-page sample prompts and a
+  date-range duration case), 5 routing/advice cases (off-topic, travel advice,
+  no-destination advice, missing origin, missing duration), and 2 multi-turn
+  conversations (clarify then plan; add a day trip).
 - **Deterministic metrics:** `response_type_ok`, `answer_present`,
   `plan_present`, `itinerary_day_count` (partial-credit score),
-  `destinations_covered` (accent-folded), and `plan_sections_complete`
-  (overview, budget, days, hotels, transit, weather, recommendations, follow-ups).
+  `destinations_covered` (accent-folded), `plan_sections_complete` (overview,
+  budget, days, hotels, transit, weather, recommendations, follow-ups),
+  `turn_sequence_ok` (multi-turn response-type sequence), and
+  `key_points_covered` (follow-up edits such as "Pompeii").
 
 ### LLM-as-judge
 
 Open-ended plan quality is scored by an LLM judge with a fixed rubric:
 `itinerary_quality`, `grounding`, `personalization`, `completeness`, and
-`clarity` (1-5 each). The judge sees the traveler request plus a compact JSON
-view of the structured plan.
+`clarity` (1-5 each). The judge sees the traveler request (all turns for
+multi-turn tasks) plus a compact JSON view of the structured plan.
 
 ```bash
 # judge an existing run without re-running the agent
-uv run verdict judge --input runs/roamly-11/results.jsonl --output runs/roamly-11-judged
+uv run verdict judge --input runs/roamly-17/results.jsonl --output runs/roamly-17-judged
 
 # or judge during a run
 uv run verdict run --suite roamly --judge
@@ -250,13 +262,13 @@ your labels with the judge:
 
 ```bash
 uv run python scripts/make_label_sheet.py \
-  --input runs/roamly-11/results.jsonl \
-  --output runs/roamly-11-judged/label_sheet.html
+  --input runs/roamly-17/results.jsonl \
+  --output runs/roamly-17-judged/label_sheet.html
 # download human_labels.json from the page, save it as data/roamly/human_labels.json
 uv run verdict calibrate \
   --labels data/roamly/human_labels.json \
-  --predictions runs/roamly-11-judged/results.jsonl \
-  --output runs/roamly-11-calibration
+  --predictions runs/roamly-17-judged/results.jsonl \
+  --output runs/roamly-17-calibration
 ```
 
 The calibration report includes mean absolute error, exact and within-one
@@ -358,21 +370,33 @@ progress. Use `meeting_recall` and `meeting_gap` to see partial credit.
 
 ### Roamly AI baseline
 
-Live run against the deployed Roamly backend on 2026-12-25 (11 tasks, 8 plans);
-judge model `deepseek-chat`, threshold 3.5.
+Live run against the deployed Roamly backend on 2026-12-26 (17 tasks; judge
+model `deepseek-chat`, threshold 3.5). This reflects Roamly's two-lane planner
+(trip branch + essentials running in parallel) with extended thinking off.
 
 | Run | Tasks | Metric | Result |
 |---|---:|---|---:|
-| Roamly live | 11 | response type correct | 100% (11/11) |
-| Roamly live | 8 plans | structural checks (days, destinations, sections) | 100% (8/8) |
-| Roamly live | 8 plans | judge `plan_quality` pass rate | 87.5% (7/8) |
-| Roamly live | 8 plans | judge mean quality | 3.85 / 5 |
-| Roamly live | 8 plans | mean latency | 31.8 s (7-node trajectory per plan) |
+| Roamly live | 17 | response type correct | 94.1% (16/17) |
+| Roamly live | 2 multi-turn | response type sequences correct | 100% (2/2) |
+| Roamly live | 12 requested plans | structural checks (days, destinations, sections) | 100% (12/12) |
+| Roamly live | 13 plans judged | judge `plan_quality` pass rate | 84.6% (11/13) |
+| Roamly live | 13 plans judged | judge mean quality | 3.88 / 5 |
+| Roamly live | 12 plan requests | mean latency | 24.1 s (6-node timeline per plan) |
 
-The judge's one failure is the 6-day Iceland Ring Road plan: it flags
-unrealistic driving days and an implausible July temperature range. Judge
-sub-scores show grounding (3.4/5) is the weakest dimension, versus clarity
-(4.0/5) and completeness (4.4/5).
+What the run surfaced:
+
+- **Missing-origin guardrail slipped:** `clarify-missing-origin` was planned as a
+  local Tokyo → Kyoto trip (`origin: null`, no flights) instead of asking where
+  the traveler is flying from. Missing duration and the multi-turn
+  clarify-then-plan flow were handled as designed.
+- **Multi-turn edits work:** "Add a day trip to Pompeii on Day 3" returned a
+  3-day plan that mentions Pompeii. Turn 2 re-ran only the router and itinerary
+  (about 7 s) while flights, hotels, weather, and essentials were reused.
+- **Grounding is the judge's weakest dimension (3.4/5):** the judge failed the
+  6-day Iceland Ring Road plan (3.0/5: impossible driving legs and a -6 to 5 °C
+  July forecast) and the Tokyo/Kyoto plan (3.2/5: wrong late-spring weather,
+  outdated JR Pass advice, an over-packed Day 7). Completeness (4.5/5) and
+  clarity (4.0/5) scored highest.
 
 ## Design principles
 

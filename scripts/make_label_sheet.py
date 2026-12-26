@@ -42,6 +42,8 @@ h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; }
 .task-id { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
 .request { font-weight: 600; margin: 6px 0 12px; }
+.turn { margin: 3px 0; }
+.turn .tag { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-right: 6px; font-weight: 500; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .fact { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; color: var(--muted); }
 .days { margin: 0; padding-left: 18px; font-size: 14px; }
@@ -112,7 +114,20 @@ def _plan_card(result: dict[str, Any]) -> str:
     output = trace.get("output") or {}
     plan = output.get("plan") or {}
     task_id = result.get("task_id", "")
-    message = (trace.get("input") or {}).get("message", "")
+    trace_input = trace.get("input") or {}
+    message = trace_input.get("message", "")
+    turns = trace_input.get("turns")
+    if isinstance(turns, list) and len(turns) > 1:
+        request_html = (
+            '<div class="request">'
+            + "".join(
+                f'<div class="turn"><span class="tag">Turn {index}</span>{_esc(text)}</div>'
+                for index, text in enumerate(turns, start=1)
+            )
+            + "</div>"
+        )
+    else:
+        request_html = f'<div class="request">{_esc(message)}</div>'
     days = plan.get("itinerary_days") or []
 
     facts = [
@@ -142,7 +157,7 @@ def _plan_card(result: dict[str, Any]) -> str:
     return (
         f'<section class="card" data-task="{_esc(task_id)}">'
         f'<div class="task-id">{_esc(task_id)}</div>'
-        f'<div class="request">{_esc(message)}</div>'
+        f"{request_html}"
         f'<div class="facts">{facts_html}</div>'
         f"{days_html}"
         f'<details><summary>Full answer</summary><pre>{_esc(answer)}</pre></details>'

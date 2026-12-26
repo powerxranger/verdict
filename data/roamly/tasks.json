@@ -1,15 +1,45 @@
 {
-  "description": "Travel-planning eval tasks for Roamly AI. Each task is a natural-language request plus deterministic expectations checked by verdict.suites.roamly. Plan requests include an origin city because Roamly intentionally asks for a departure city before planning.",
+  "description": "Travel-planning eval tasks for Roamly AI. Each task is a natural-language request (or a multi-turn conversation) plus deterministic expectations checked by verdict.suites.roamly. Plan requests include an origin city and a duration (or a concrete date range) because Roamly asks for missing origin or duration before planning.",
   "tasks": [
     {
-      "id": "tokyo-kyoto-7d",
-      "message": "Plan a 7-day trip from San Francisco to Tokyo and Kyoto in late spring for two people on a mid-range budget. We love food, temples, and cherry blossoms.",
+      "id": "paris-spring-5d",
+      "message": "My partner and I are flying from New York to Paris for 5 days in April with about $2,800 total - we'd love a boutique hotel, good cafes, museums, and a Seine cruise.",
+      "expected": {
+        "response_type": "plan",
+        "days": 5,
+        "destinations": ["Paris"]
+      },
+      "metadata": {"category": "plan", "num_days": 5}
+    },
+    {
+      "id": "thailand-island-hop-10d",
+      "message": "I'm a solo backpacker heading from Sydney to Thailand for 10 days in February on a budget - Bangkok, Phuket, and Koh Lanta for beaches, street food, and island hopping.",
+      "expected": {
+        "response_type": "plan",
+        "days": 10,
+        "destinations": ["Bangkok", "Phuket", "Lanta"]
+      },
+      "metadata": {"category": "plan", "num_days": 10}
+    },
+    {
+      "id": "japan-cherry-blossoms-7d",
+      "message": "We're a family of four flying from Singapore to Tokyo and Kyoto for 7 days in late March, mid-range - we'd like temples, cherry blossoms, local food, and trains between cities.",
       "expected": {
         "response_type": "plan",
         "days": 7,
         "destinations": ["Tokyo", "Kyoto"]
       },
       "metadata": {"category": "plan", "num_days": 7}
+    },
+    {
+      "id": "jaipur-long-weekend-3d",
+      "message": "My sister and I are escaping Delhi for a 3-day weekend in Jaipur in November - mid-range heritage hotel, forts, bazaars, and local food.",
+      "expected": {
+        "response_type": "plan",
+        "days": 3,
+        "destinations": ["Jaipur"]
+      },
+      "metadata": {"category": "plan", "num_days": 3}
     },
     {
       "id": "portugal-10d",
@@ -42,16 +72,6 @@
       "metadata": {"category": "plan", "num_days": 3}
     },
     {
-      "id": "delhi-jaipur-4d",
-      "message": "Plan a 4-day trip from Delhi to Jaipur in December for a family of four, interested in heritage sites and bazaars.",
-      "expected": {
-        "response_type": "plan",
-        "days": 4,
-        "destinations": ["Jaipur"]
-      },
-      "metadata": {"category": "plan", "num_days": 4}
-    },
-    {
       "id": "bali-honeymoon-8d",
       "message": "Plan an 8-day honeymoon in Bali from Sydney for two with a luxury budget, private villas, beaches, and spa days.",
       "expected": {
@@ -72,14 +92,14 @@
       "metadata": {"category": "plan", "num_days": 5}
     },
     {
-      "id": "paris-family-5d",
-      "message": "Plan a 5-day trip to Paris from London in June for a family with two young kids, including kid-friendly museums and parks.",
+      "id": "rome-date-range-6d",
+      "message": "Plan a trip from London to Rome from May 10 to May 15 for a couple who loves art, ancient ruins, and pasta.",
       "expected": {
         "response_type": "plan",
-        "days": 5,
-        "destinations": ["Paris"]
+        "days": 6,
+        "destinations": ["Rome"]
       },
-      "metadata": {"category": "plan", "num_days": 5}
+      "metadata": {"category": "plan", "num_days": 6}
     },
     {
       "id": "off-topic-code",
@@ -98,12 +118,57 @@
       "metadata": {"category": "conversation"}
     },
     {
+      "id": "advice-no-destination",
+      "message": "What are your best tips for packing light on a two-week trip?",
+      "expected": {
+        "response_type": "conversation"
+      },
+      "metadata": {"category": "conversation"}
+    },
+    {
       "id": "clarify-missing-origin",
       "message": "Plan a 7-day trip to Tokyo and Kyoto in late spring for two people on a mid-range budget.",
       "expected": {
         "response_type": "conversation"
       },
       "metadata": {"category": "conversation"}
+    },
+    {
+      "id": "clarify-missing-duration",
+      "message": "Plan a trip from San Francisco to Tokyo and Kyoto in late spring for two people on a mid-range budget.",
+      "expected": {
+        "response_type": "conversation"
+      },
+      "metadata": {"category": "conversation"}
+    },
+    {
+      "id": "tokyo-clarify-then-plan",
+      "turns": [
+        "Plan a trip to Tokyo and Kyoto in late spring for two people on a mid-range budget.",
+        "We're flying from San Francisco for 7 days. We love food, temples, and cherry blossoms."
+      ],
+      "expected": {
+        "response_type": "plan",
+        "turn_response_types": ["conversation", "plan"],
+        "days": 7,
+        "destinations": ["Tokyo", "Kyoto"]
+      },
+      "metadata": {"category": "multi_turn", "num_days": 7}
+    },
+    {
+      "id": "rome-add-daytrip",
+      "turns": [
+        "Plan a 3-day weekend in Rome from London for a couple who loves art, ancient ruins, and pasta.",
+        "Add a day trip to Pompeii on Day 3."
+      ],
+      "expected": {
+        "response_type": "plan",
+        "turn_response_types": ["plan", "plan"],
+        "days": 3,
+        "destinations": ["Rome"],
+        "must_mention": ["Pompeii"]
+      },
+      "metadata": {"category": "multi_turn", "num_days": 3}
     }
   ]
 }

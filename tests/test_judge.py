@@ -22,6 +22,7 @@ from verdict.calibration import (
 from verdict.cli import app
 from verdict.judge import (
     PlanJudge,
+    _task_message,
     build_judge_payload,
     judge_results,
     parse_judge_response,
@@ -152,6 +153,13 @@ def test_parse_judge_response_ignores_trailing_text() -> None:
         _judge_content() + "\n\nNote: scored strictly against the rubric."
     )
     assert scores["itinerary_quality"] == 4
+
+
+def test_task_message_includes_all_turns() -> None:
+    message = _task_message({"message": "first", "turns": ["first", "second"]})
+    assert "Turn 1: first" in message
+    assert "Turn 2: second" in message
+    assert _task_message({"message": "single"}) == "single"
 
 
 def test_build_judge_payload_keeps_all_plan_keys() -> None:

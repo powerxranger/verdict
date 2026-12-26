@@ -55,29 +55,68 @@ def _plan_result(
     }
 
 
+def _conversation_result(
+    answer: str = "Happy to help! Which city will you fly from, and how many days are you staying?",
+) -> dict:
+    return {
+        "success": True,
+        "thread_id": "thread-42",
+        "response_type": "conversation",
+        "query": "Plan a trip",
+        "answer": answer,
+        "plan": None,
+        "destination": "Tokyo & Kyoto, Japan",
+        "flight_results": "",
+        "hotel_results": "",
+        "weather_results": "",
+        "itinerary": "",
+        "followup_suggestions": [],
+        "image_query": None,
+        "image_kind": "none",
+        "llm_calls": 1,
+    }
+
+
 def _sse(events: list[dict]) -> bytes:
     return "".join(f"data: {json.dumps(event)}\n\n" for event in events).encode("utf-8")
 
 
-def _transport(result: dict, *, node_events: list[dict] | None = None) -> httpx.MockTransport:
-    events = node_events or [
-        {"event": "start", "thread_id": "thread-1"},
+def _plan_events(result: dict) -> list[dict]:
+    """Stream events shaped like the current two-lane Roamly backend."""
+    return [
+        {"event": "start", "thread_id": result.get("thread_id", "thread-1")},
+        {"event": "node_start", "node": "router"},
         {"event": "node_complete", "node": "router", "intent_type": "new_trip"},
-        {"event": "node_complete", "node": "research"},
+        {"event": "node_start", "node": "planning_quota"},
+        {"event": "node_start", "node": "start_planning"},
+        {"event": "node_start", "node": "flights"},
+        {"event": "node_start", "node": "hotels"},
+        {"event": "node_start", "node": "weather"},
+        {"event": "node_start", "node": "essentials"},
         {"event": "node_complete", "node": "flights"},
+        {"event": "node_complete", "node": "hotels"},
+        {"event": "node_complete", "node": "essentials"},
+        {"event": "node_complete", "node": "weather"},
+        {"event": "node_start", "node": "itinerary"},
         {"event": "node_complete", "node": "itinerary"},
         {"event": "complete", "result": result},
     ]
 
+
+def _transport(result: dict, *, events: list[dict] | None = None) -> httpx.MockTransport:
+    stream_events = events or _plan_events(result)
+
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/guest":
-            return httpx.Response(200, json={"success": True, "user_id": "guest-1", "token": "guest-token"})
+            return httpx.Response(
+                200, json={"success": True, "user_id": "guest-1", "token": "guest-token"}
+            )
         if request.url.path == "/api/travel/stream":
             assert request.headers["authorization"] == "Bearer guest-token"
             return httpx.Response(
                 200,
                 headers={"content-type": "text/event-stream"},
-                content=_sse(events),
+                content=_sse(stream_events),
             )
         if request.url.path == "/api/travel":
             return httpx.Response(200, json=result)
@@ -98,13 +137,48 @@ def test_roamly_agent_records_steps_from_stream() -> None:
 
     assert trace.output == result
     assert trace.expected is None
-    assert [step.name for step in trace.steps] == ["router", "research", "flights", "itinerary"]
+    assert [step.name for step in trace.steps] == [
+        "router",
+        "flights",
+        "hotels",
+        "essentials",
+        "weather",
+        "itinerary",
+    ]
     assert all(step.status == "ok" for step in trace.steps)
+    assert all(step.started_at is not None for step in trace.steps)
     assert all(step.finished_at is not None for step in trace.steps)
+    assert trace.steps[0].metadata["intent_type"] == "new_trip"
+    assert "turn" not in trace.steps[0].metadata
     assert trace.metadata["response_type"] == "plan"
     assert trace.metadata["llm_calls"] == 6
+    assert trace.metadata["turns"] == 1
+    assert trace.metadata["response_types"] == ["plan"]
     assert trace.latency_ms is not None and trace.latency_ms >= 0
     asyncio.run(agent.aclose())
+
+
+def test_roamly_agent_pairs_node_start_and_complete_timing() -> None:
+    agent = RoamlyAgent(base_url="http://roamly.test", transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+    events = [
+        {"event": "node_start", "node": "flights", "_elapsed_ms": 500},
+        {"event": "node_start", "node": "hotels", "_elapsed_ms": 500},
+        {"event": "node_complete", "node": "hotels", "_elapsed_ms": 2500},
+        {"event": "node_complete", "node": "flights", "_elapsed_ms": 4000},
+        {"event": "node_complete", "node": "itinerary", "_elapsed_ms": 9000},
+    ]
+
+    steps = agent._turn_steps(events, turn_offset=2.0, turn=2)
+    by_name = {step.name: step for step in steps}
+
+    assert by_name["flights"].started_at == 2.5
+    assert by_name["flights"].finished_at == 6.0
+    assert by_name["flights"].metadata["turn"] == 2
+    assert by_name["hotels"].started_at == 2.5
+    assert by_name["hotels"].finished_at == 4.5
+    # A completion without a matching start keeps its completion time only.
+    assert by_name["itinerary"].started_at is None
+    assert by_name["itinerary"].finished_at == 11.0
 
 
 def test_roamly_agent_reuses_guest_token() -> None:
@@ -132,6 +206,88 @@ def test_roamly_agent_reuses_guest_token() -> None:
 
     asyncio.run(run_two())
     assert calls == {"guest": 1, "stream": 2}
+
+
+def test_roamly_agent_multi_turn_uses_same_thread() -> None:
+    seen_payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/guest":
+            return httpx.Response(200, json={"success": True, "token": "guest-token"})
+        assert request.url.path == "/api/travel/stream"
+        payload = json.loads(request.content)
+        seen_payloads.append(payload)
+        if len(seen_payloads) == 1:
+            events = [
+                {"event": "start", "thread_id": "thread-42"},
+                {"event": "node_start", "node": "router"},
+                {
+                    "event": "node_complete",
+                    "node": "router",
+                    "intent_type": "needs_details",
+                },
+                {"event": "node_start", "node": "quick_reply"},
+                {"event": "node_complete", "node": "quick_reply"},
+                {"event": "complete", "result": _conversation_result()},
+            ]
+        else:
+            events = _plan_events(
+                _plan_result(
+                    days=7,
+                    title="Tokyo and Kyoto, Japan",
+                    answer="Here is your complete 7-day Tokyo and Kyoto itinerary with food, temples, and cherry blossoms.",
+                )
+            )
+            events[0]["thread_id"] = "thread-42"
+            events[-1]["result"]["thread_id"] = "thread-42"
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=_sse(events),
+        )
+
+    agent = RoamlyAgent(
+        base_url="http://roamly.test",
+        transport=httpx.MockTransport(handler),
+    )
+    task = Task(
+        id="tokyo-clarify-then-plan",
+        input={
+            "message": "Plan a trip to Tokyo and Kyoto in late spring for two people.",
+            "turns": [
+                "Plan a trip to Tokyo and Kyoto in late spring for two people.",
+                "We're flying from San Francisco for 7 days.",
+            ],
+        },
+        expected={
+            "response_type": "plan",
+            "turn_response_types": ["conversation", "plan"],
+            "days": 7,
+            "destinations": ["Tokyo", "Kyoto"],
+        },
+    )
+
+    trace = asyncio.run(agent.run(task))
+
+    assert len(seen_payloads) == 2
+    assert "thread_id" not in seen_payloads[0]
+    assert seen_payloads[1]["thread_id"] == "thread-42"
+    assert seen_payloads[1]["message"].startswith("We're flying from San Francisco")
+
+    assert trace.output is not None and trace.output["response_type"] == "plan"
+    assert trace.metadata["turns"] == 2
+    assert trace.metadata["response_types"] == ["conversation", "plan"]
+    assert trace.metadata["llm_calls"] == 7
+    assert trace.steps[0].metadata["turn"] == 1
+    assert any(step.name == "itinerary" and step.metadata["turn"] == 2 for step in trace.steps)
+
+    suite = RoamlySuite(data_path=TASKS_PATH)
+    metrics = {metric.name: metric for metric in suite.score(task, trace)}
+    assert metrics["turn_sequence_ok"].passed is True
+    assert metrics["itinerary_day_count"].passed is True
+    assert metrics["destinations_covered"].passed is True
+
+    asyncio.run(agent.aclose())
 
 
 def test_roamly_agent_non_stream_mode() -> None:
@@ -170,6 +326,7 @@ def test_roamly_agent_records_errors_as_failed_trace() -> None:
 
     assert trace.output is None
     assert "HTTP 503" in trace.metadata["error"]
+    assert trace.metadata["failed_turn"] == 1
     assert len(trace.steps) == 1
     assert trace.steps[0].status == "error"
 
@@ -187,14 +344,64 @@ def test_roamly_agent_records_errors_as_failed_trace() -> None:
     asyncio.run(agent.aclose())
 
 
+def test_roamly_agent_error_on_second_turn_keeps_first_turn_steps() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/guest":
+            return httpx.Response(200, json={"success": True, "token": "guest-token"})
+        calls["n"] += 1
+        if calls["n"] == 1:
+            events = [
+                {"event": "node_complete", "node": "router"},
+                {"event": "node_complete", "node": "quick_reply"},
+                {"event": "complete", "result": _conversation_result()},
+            ]
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=_sse(events),
+            )
+        return httpx.Response(500, json={"error": "boom"})
+
+    agent = RoamlyAgent(
+        base_url="http://roamly.test",
+        transport=httpx.MockTransport(handler),
+    )
+    task = Task(
+        id="two-turns",
+        input={"message": "first", "turns": ["first", "second"]},
+        expected={"response_type": "plan", "turn_response_types": ["conversation", "plan"]},
+    )
+
+    trace = asyncio.run(agent.run(task))
+
+    assert trace.output is None
+    assert trace.metadata["failed_turn"] == 2
+    assert trace.metadata["response_types"] == ["conversation"]
+    assert [step.name for step in trace.steps] == ["router", "quick_reply", "roamly_request"]
+    assert trace.steps[-1].status == "error"
+
+    metrics = {
+        metric.name: metric
+        for metric in RoamlySuite(data_path=TASKS_PATH).score(task, trace)
+    }
+    assert metrics["turn_sequence_ok"].passed is False
+    asyncio.run(agent.aclose())
+
+
 def test_roamly_tasks_load_and_limit() -> None:
     suite = RoamlySuite(data_path=TASKS_PATH)
 
     tasks = suite.tasks()
-    assert len(tasks) == 11
-    assert tasks[0].id == "tokyo-kyoto-7d"
+    assert len(tasks) == 17
+    assert tasks[0].id == "paris-spring-5d"
     assert "message" in tasks[0].input
     assert len(suite.tasks(limit=3)) == 3
+
+    multi = next(task for task in tasks if task.id == "tokyo-clarify-then-plan")
+    assert len(multi.input["turns"]) == 2
+    assert multi.expected["turn_response_types"] == ["conversation", "plan"]
 
 
 def test_roamly_suite_scores_complete_plan() -> None:
@@ -214,6 +421,8 @@ def test_roamly_suite_scores_complete_plan() -> None:
     metrics = {metric.name: metric for metric in suite.score(task, trace_result)}
 
     assert all(metric.passed is True for metric in metrics.values())
+    assert "turn_sequence_ok" not in metrics
+    assert "key_points_covered" not in metrics
     assert metrics["itinerary_day_count"].score == 1.0
     assert metrics["destinations_covered"].score == 1.0
     assert metrics["plan_sections_complete"].score == 1.0
@@ -222,11 +431,11 @@ def test_roamly_suite_scores_complete_plan() -> None:
 def test_roamly_suite_partial_credit_on_wrong_days() -> None:
     suite = RoamlySuite(data_path=TASKS_PATH)
     task = Task(
-        id="tokyo-kyoto-7d",
-        input={"message": "Plan a 7-day trip to Tokyo and Kyoto"},
-        expected={"response_type": "plan", "days": 7, "destinations": ["Tokyo", "Kyoto"]},
+        id="rome-date-range-6d",
+        input={"message": "Plan a 6-day trip to Rome"},
+        expected={"response_type": "plan", "days": 6, "destinations": ["Rome"]},
     )
-    result = _plan_result(days=3, title="Tokyo and Kyoto, Japan")
+    result = _plan_result(days=3)
     trace = asyncio.run(
         RoamlyAgent(
             base_url="http://roamly.test",
@@ -237,7 +446,7 @@ def test_roamly_suite_partial_credit_on_wrong_days() -> None:
     metrics = {metric.name: metric for metric in suite.score(task, trace)}
 
     assert metrics["itinerary_day_count"].passed is False
-    assert metrics["itinerary_day_count"].score == 3 / 7
+    assert metrics["itinerary_day_count"].score == 3 / 6
     assert metrics["destinations_covered"].passed is True
 
 
@@ -248,18 +457,61 @@ def test_roamly_suite_conversation_task() -> None:
         input={"message": "Write a Python script"},
         expected={"response_type": "conversation"},
     )
-    result = _plan_result(response_type="conversation")
+    result = _conversation_result()
 
     trace = asyncio.run(
         RoamlyAgent(
             base_url="http://roamly.test",
-            transport=_transport(result),
+            transport=_transport(result, events=[
+                {"event": "node_complete", "node": "router"},
+                {"event": "node_complete", "node": "quick_reply"},
+                {"event": "complete", "result": result},
+            ]),
         ).run(task)
     )
     metrics = {metric.name: metric for metric in suite.score(task, trace)}
 
     assert set(metrics) == {"response_type_ok", "answer_present"}
     assert all(metric.passed is True for metric in metrics.values())
+
+
+def test_roamly_suite_key_points_for_follow_up_edit() -> None:
+    suite = RoamlySuite(data_path=TASKS_PATH)
+    task = Task(
+        id="rome-add-daytrip",
+        input={"message": "Plan Rome", "turns": ["Plan Rome", "Add Pompeii"]},
+        expected={
+            "response_type": "plan",
+            "turn_response_types": ["plan", "plan"],
+            "days": 3,
+            "destinations": ["Rome"],
+            "must_mention": ["Pompeii"],
+        },
+    )
+    with_pompeii = _plan_result(answer="Day 3: day trip to Pompeii from Rome.")
+    trace = asyncio.run(
+        RoamlyAgent(
+            base_url="http://roamly.test",
+            transport=_transport(with_pompeii),
+        ).run(task)
+    )
+    trace.metadata["response_types"] = ["plan", "plan"]
+
+    metrics = {metric.name: metric for metric in suite.score(task, trace)}
+    assert metrics["key_points_covered"].passed is True
+    assert metrics["turn_sequence_ok"].passed is True
+
+    without_pompeii = _plan_result(answer="Day 3: relax in Rome and eat pasta.")
+    trace2 = asyncio.run(
+        RoamlyAgent(
+            base_url="http://roamly.test",
+            transport=_transport(without_pompeii),
+        ).run(task)
+    )
+    trace2.metadata["response_types"] = ["plan", "plan"]
+    metrics2 = {metric.name: metric for metric in suite.score(task, trace2)}
+    assert metrics2["key_points_covered"].passed is False
+    assert metrics2["key_points_covered"].score == 0.0
 
 
 def test_label_sheet_script_renders_only_plan_cards() -> None:

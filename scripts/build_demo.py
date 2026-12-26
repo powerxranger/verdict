@@ -29,7 +29,7 @@ MEETING_RUN = RUNS / "meeting100-stratified" / "results.jsonl"
 CALENDAR_RUN = RUNS / "calendar5-pass3" / "results.jsonl"
 ECHO_RUN = RUNS / "echo" / "results.jsonl"
 CANDIDATE_RUN = RUNS / "candidate-regression.jsonl"
-ROAMLY_RUN = RUNS / "roamly-11-judged" / "results.jsonl"
+ROAMLY_RUN = RUNS / "roamly-17-judged" / "results.jsonl"
 
 LANDING_CSS = """
 .hero .lead { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0; }
@@ -328,20 +328,26 @@ def _landing_html(
 
     roamly_panel = ""
     if roamly and plan_results:
+        categories = [str(result.metadata.get("category") or "") for result in roamly]
+        n_plan = sum(1 for value in categories if value == "plan")
+        n_multi = sum(1 for value in categories if value == "multi_turn")
+        n_conv = sum(1 for value in categories if value == "conversation")
         roamly_panel = (
             '<section class="panel"><h2>Roamly AI: evaluating my own agent</h2>'
             '<p class="lead-small">Verdict calls my other project, a live LangGraph travel '
-            "planner, over its HTTP API and records each graph node as a trace step. "
-            "Deterministic checks cover routing, day count, destinations, and plan sections; "
+            "planner, over its HTTP API and records each graph node's start and completion "
+            "as trace steps. Deterministic checks cover routing, clarification turns, "
+            "duration policy, day count, destinations, plan sections, and follow-up edits; "
             "an LLM judge with a fixed rubric rates open-ended quality.</p>"
-            '<a class="link-card" href="reports/roamly-11.html">'
+            '<a class="link-card" href="reports/roamly.html">'
             '<div class="link-title">Roamly AI run report '
             f'<span class="badge pass">{struct_passed}/{len(plan_results)} plans pass checks</span> '
             f'<span class="badge accent">judge {pq_passed}/{pq_scored} at 3.5+</span></div>'
-            f"<p>{len(roamly)} live tasks: {len(plan_results)} full plan requests plus off-topic, "
-            "travel-advice, and missing-origin routing cases. Every plan shows a "
-            f"{plan_steps}-node trajectory timeline, per-metric Wilson intervals, and the "
-            "judge's scores and rationales for all five rubric criteria.</p>"
+            f"<p>{len(roamly)} live tasks: {n_plan} single-turn plan requests, {n_multi} "
+            "multi-turn conversations (clarify missing details, then plan; add a day trip), and "
+            f"{n_conv} routing and advice cases. Every plan shows a {plan_steps}-node trajectory "
+            "timeline with node durations, per-metric Wilson intervals, and the judge's scores "
+            "and rationales for all five rubric criteria.</p>"
             '<span class="link-cta">Open Roamly report &rarr;</span></a></section>'
         )
 
@@ -430,7 +436,7 @@ def main() -> None:
     written.append(write_html(meeting, DOCS / "reports" / "meeting100.html"))
     written.append(write_html(calendar, DOCS / "reports" / "calendar-pass3.html"))
     written.append(write_html(echo, DOCS / "reports" / "echo.html"))
-    written.append(write_html(roamly, DOCS / "reports" / "roamly-11.html"))
+    written.append(write_html(roamly, DOCS / "reports" / "roamly.html"))
     written.append(
         write_compare_html(
             report,

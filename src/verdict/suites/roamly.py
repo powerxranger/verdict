@@ -3,12 +3,18 @@
 Tasks live in ``data/roamly/tasks.json``. Each task is a natural-language travel
 request plus the expectations Verdict checks on Roamly's structured response:
 
-- response type (``plan`` for trip requests, ``conversation`` for off-topic or
-  advice questions)
+- response type (``plan`` for trip requests, ``conversation`` for off-topic,
+  advice, or clarification turns)
+- multi-turn response type sequences (for example conversation then plan after
+  Roamly asks for a missing origin or duration)
 - answer present and non-trivial
 - structured plan present with all core sections
 - itinerary day count matches the requested trip length
 - requested destinations appear in the plan
+- requested key points (for example a follow-up edit) appear in the result
+
+Tasks may define ``message`` for single-turn runs or ``turns`` for multi-turn
+runs that stay on one Roamly thread.
 """
 
 from __future__ import annotations
@@ -106,48 +112,53 @@ class RoamlySuite:
 
         payload = json.loads(self.data_path.read_text(encoding="utf-8"))
         entries = payload["tasks"] if isinstance(payload, dict) else payload
-        tasks = [
-            Task(
-                id=entry["id"],
-                input={"message": entry["message"]},
-                expected=entry.get("expected", {}),
-                metadata=entry.get("metadata", {}),
+        tasks: list[Task] = []
+        for entry in entries:
+            turns = entry.get("turns")
+            if isinstance(turns, list) and turns:
+                input_data: dict[str, Any] = {
+                    "message": turns[0],
+                    "turns": [str(item) for item in turns],
+                }
+            else:
+                input_data = {"message": entry["message"]}
+            tasks.append(
+                Task(
+                    id=entry["id"],
+                    input=input_data,
+                    expected=entry.get("expected", {}),
+                    metadata=entry.get("metadata", {}),
+                )
             )
-            for entry in entries
-        ]
         return tasks[:limit] if limit is not None else tasks
 
     def score(self, task: Task, trace: Trace) -> list[MetricResult]:
         expected = task.expected or {}
         expected_type = str(expected.get("response_type", "plan"))
         result = trace.output if isinstance(trace.output, dict) else None
+        expected_turns = expected.get("turn_response_types")
+        must_mention = [str(item) for item in (expected.get("must_mention") or [])]
 
         if result is None:
             detail = str(
                 (trace.metadata or {}).get("error")
                 or f"no result payload (output={type(trace.output).__name__})"
             )
-            failed = [
-                metric("response_type_ok", passed=False, score=0.0, detail=detail),
-                metric("answer_present", passed=False, score=0.0, detail=detail),
-            ]
+            names = ["response_type_ok", "answer_present"]
+            if expected_turns:
+                names.append("turn_sequence_ok")
+            if must_mention:
+                names.append("key_points_covered")
             if expected_type == "plan":
-                failed += [
-                    metric("plan_present", passed=False, score=0.0, detail=detail),
-                    metric(
-                        "itinerary_day_count", passed=False, score=0.0, detail=detail
-                    ),
-                    metric(
-                        "destinations_covered", passed=False, score=0.0, detail=detail
-                    ),
-                    metric(
-                        "plan_sections_complete",
-                        passed=False,
-                        score=0.0,
-                        detail=detail,
-                    ),
+                names += [
+                    "plan_present",
+                    "itinerary_day_count",
+                    "destinations_covered",
+                    "plan_sections_complete",
                 ]
-            return failed
+            return [
+                metric(name, passed=False, score=0.0, detail=detail) for name in names
+            ]
 
         metrics: list[MetricResult] = []
         got_type = result.get("response_type")
@@ -160,6 +171,18 @@ class RoamlySuite:
             )
         )
 
+        if expected_turns:
+            got_turns = list((trace.metadata or {}).get("response_types") or [])
+            turns_match = got_turns == list(expected_turns)
+            metrics.append(
+                metric(
+                    "turn_sequence_ok",
+                    passed=turns_match,
+                    score=1.0 if turns_match else 0.0,
+                    detail=f"expected={list(expected_turns)} got={got_turns}",
+                )
+            )
+
         answer = result.get("answer")
         answer_text = answer.strip() if isinstance(answer, str) else ""
         has_answer = len(answer_text) >= 40
@@ -171,6 +194,22 @@ class RoamlySuite:
                 detail=f"answer_chars={len(answer_text)}",
             )
         )
+
+        if must_mention:
+            haystack = _combined_text(result)
+            found = [term for term in must_mention if _fold(term) in haystack]
+            missing = [term for term in must_mention if term not in found]
+            metrics.append(
+                metric(
+                    "key_points_covered",
+                    passed=not missing,
+                    score=len(found) / len(must_mention),
+                    detail=(
+                        f"found={found}"
+                        + (f" missing={missing}" if missing else "")
+                    ),
+                )
+            )
 
         if expected_type != "plan":
             return metrics
