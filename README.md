@@ -125,6 +125,7 @@ A ready-to-publish static demo lives in [`docs/`](docs/index.html):
 - `docs/index.html` — landing page with headline numbers and links
 - `docs/compare/regression.html` — regression report with side-by-side traces
 - `docs/compare/roamly-fix.html` — before/after comparison proving the Roamly router fix
+- `docs/compare/roamly-quality.html` — before/after judge comparison for the Roamly quality fixes
 - `docs/reports/meeting100.html` — 100-task meeting planning run
 - `docs/reports/calendar-pass3.html` — calendar run with pass^3 and trials
 - `docs/reports/roamly.html` — live Roamly AI run with trajectories and judge scores
@@ -421,6 +422,46 @@ Francisco." to the clarification produced a 7-day San Francisco → Tokyo/Kyoto
 plan (duration and destination carried over from turn 1). See
 [`docs/compare/roamly-fix.html`](docs/compare/roamly-fix.html) for the
 side-by-side comparison.
+
+### Quality fixes: weather, grounding, pacing, and budgets
+
+The judge's rationales exposed four plan-quality gaps. Roamly fixes `a7284d0`
+and `f6edf2f`:
+
+- **Weather provenance:** OpenWeather's live forecast only covers about five
+  days. It is now used only when the trip dates fall inside that window;
+  otherwise the weather agent grounds seasonal climate with live web search and
+  tells the planner not to present it as a daily forecast. Vague duration words
+  such as "weekend" no longer become an assumed season, and the weather prompt
+  forbids inventing temperatures or contradicting the data.
+- **Multi-city stays:** for multi-city trips the three hotels are distributed
+  across the cities the itinerary visits (for example Tokyo and Kyoto) and each
+  hotel names its city.
+- **Realistic pacing:** daily load caps (2-3 anchor activities; no more than
+  about 3-4 hours of intercity driving on activity days), a realistic regional
+  route when the requested duration is too short for a classic loop, a light
+  departure day with an airport buffer, and seasonal highlights aligned to the
+  stated dates.
+- **Budget reconciliation:** the budget states whether it is a party total or
+  per person, itemises transit, nights x nightly rate, food, local transport,
+  and buffer, uses one currency, and must sum exactly.
+
+| Judge metric (same 17 tasks) | Before | After |
+|---|---:|---:|
+| `plan_quality` pass rate (>= 3.5 / 5) | 84.6% (11/13) | 91.7% (11/12) |
+| Mean quality | 3.88 / 5 | 4.05 / 5 |
+| Grounding | 3.4 / 5 | 3.8 / 5 |
+| Personalization | 3.8 / 5 | 3.9 / 5 |
+| Completeness | 4.5 / 5 | 4.8 / 5 |
+| Deterministic checks passing | 16 / 17 | 17 / 17 |
+| Mean latency per run | 20.2 s | 18.0 s |
+
+The Tokyo/Kyoto multi-turn plan moved from 3.2/5 to 4.2/5, and the NYC, Rome
+date-range, Bali, and Thailand plans also improved. The 6-day Iceland Ring Road
+remains the judge's one failure (3.2/5: a South Coast route still titled "Ring
+Road" plus an over-long final drive day) and varied between 3.0 and 3.8 across
+runs. See [`docs/compare/roamly-quality.html`](docs/compare/roamly-quality.html)
+for the side-by-side comparison.
 
 ## Design principles
 

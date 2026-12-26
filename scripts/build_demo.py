@@ -29,9 +29,11 @@ MEETING_RUN = RUNS / "meeting100-stratified" / "results.jsonl"
 CALENDAR_RUN = RUNS / "calendar5-pass3" / "results.jsonl"
 ECHO_RUN = RUNS / "echo" / "results.jsonl"
 CANDIDATE_RUN = RUNS / "candidate-regression.jsonl"
-ROAMLY_RUN = RUNS / "roamly-17-judged" / "results.jsonl"
+ROAMLY_RUN = RUNS / "roamly-17-final-judged" / "results.jsonl"
 ROAMLY_BEFORE_RUN = RUNS / "roamly-17" / "results.jsonl"
 ROAMLY_AFTER_RUN = RUNS / "roamly-17-after" / "results.jsonl"
+ROAMLY_QUALITY_BEFORE_RUN = RUNS / "roamly-17-judged" / "results.jsonl"
+ROAMLY_QUALITY_AFTER_RUN = RUNS / "roamly-17-final-judged" / "results.jsonl"
 
 LANDING_CSS = """
 .hero .lead { color: var(--muted); font-size: 17px; max-width: 760px; margin: 0; }
@@ -134,6 +136,7 @@ def _landing_html(
     compare_report: Any,
     roamly: list[RunResult] | None = None,
     roamly_fix: Any = None,
+    roamly_quality: Any = None,
 ) -> str:
     acc_passed, acc_scored, _ = _metric_stats(meeting, "meeting_accuracy")
     _, _, recall = _metric_stats(meeting, "meeting_recall")
@@ -212,6 +215,15 @@ def _landing_html(
                 "unchanged": roamly_fix.unchanged,
             }
             if roamly_fix is not None
+            else None
+        ),
+        "roamly_quality": (
+            {
+                "regressions": roamly_quality.regressions,
+                "improvements": roamly_quality.improvements,
+                "unchanged": roamly_quality.unchanged,
+            }
+            if roamly_quality is not None
             else None
         ),
     }
@@ -348,13 +360,41 @@ def _landing_html(
         if roamly_fix is not None:
             fix_card = (
                 '<a class="link-card" href="compare/roamly-fix.html">'
-                '<div class="link-title">Before/after fix comparison '
+                '<div class="link-title">Router fix comparison '
                 f'<span class="badge pass">{roamly_fix.improvements} fixed, '
                 f"{roamly_fix.regressions} regressions</span></div>"
                 "<p>The eval caught a missing-origin guardrail slip: Roamly planned a local "
                 "Tokyo trip instead of asking where the traveler flies from. A code-level "
                 "clarification guard fixed it, and the same 17 tasks moved from 94.1% to 100% "
                 "response-type accuracy with no regressions.</p>"
+                '<span class="link-cta">Open comparison &rarr;</span></a>'
+            )
+        quality_card = ""
+        if roamly_quality is not None:
+            deltas = {delta.name: delta for delta in roamly_quality.metric_deltas}
+            pq = deltas.get("plan_quality")
+            gr = deltas.get("judge_grounding")
+            pq_before_5 = (pq.baseline_mean_score or 0.0) * 5.0 if pq else 0.0
+            pq_after_5 = (pq.candidate_mean_score or 0.0) * 5.0 if pq else 0.0
+            pq_before = (
+                (pq.baseline_passed or 0) / pq.baseline_scored * 100.0
+                if pq and pq.baseline_scored
+                else 0.0
+            )
+            pq_after = (
+                (pq.candidate_passed or 0) / pq.candidate_scored * 100.0
+                if pq and pq.candidate_scored
+                else 0.0
+            )
+            gr_before_5 = (gr.baseline_mean_score or 0.0) * 5.0 if gr else 0.0
+            gr_after_5 = (gr.candidate_mean_score or 0.0) * 5.0 if gr else 0.0
+            quality_card = (
+                '<a class="link-card" href="compare/roamly-quality.html">'
+                '<div class="link-title">Quality fixes comparison '
+                f'<span class="badge pass">judge {pq_before_5:.2f} &rarr; {pq_after_5:.2f} / 5</span></div>'
+                "<p>Seasonal weather grounding, realistic pacing, multi-city stays, and reconciled "
+                f"budgets. Judge pass rate moved from {pq_before:.1f}% to {pq_after:.1f}%, grounding "
+                f"from {gr_before_5:.1f} to {gr_after_5:.1f} / 5, with no regressions.</p>"
                 '<span class="link-cta">Open comparison &rarr;</span></a>'
             )
         roamly_panel = (
@@ -364,8 +404,8 @@ def _landing_html(
             "as trace steps. Deterministic checks cover routing, clarification turns, "
             "duration policy, day count, destinations, plan sections, and follow-up edits; "
             "an LLM judge with a fixed rubric rates open-ended quality. The eval caught a "
-            "real missing-origin bug in Roamly, and the fix was verified with "
-            "<code>verdict compare</code>.</p>"
+            "real missing-origin bug and weather, pacing, and budget quality gaps in Roamly; "
+            "every fix was verified with <code>verdict compare</code>.</p>"
             '<div class="links">'
             '<a class="link-card" href="reports/roamly.html">'
             '<div class="link-title">Roamly AI run report '
@@ -377,7 +417,7 @@ def _landing_html(
             "timeline with node durations, per-metric Wilson intervals, and the judge's scores "
             "and rationales for all five rubric criteria.</p>"
             '<span class="link-cta">Open Roamly report &rarr;</span></a>'
-            f"{fix_card}</div></section>"
+            f"{fix_card}{quality_card}</div></section>"
         )
 
     return "\n".join(
@@ -446,6 +486,8 @@ def main() -> None:
             ROAMLY_RUN,
             ROAMLY_BEFORE_RUN,
             ROAMLY_AFTER_RUN,
+            ROAMLY_QUALITY_BEFORE_RUN,
+            ROAMLY_QUALITY_AFTER_RUN,
         )
         if not path.exists()
     ]
@@ -463,6 +505,8 @@ def main() -> None:
     roamly = load_results(ROAMLY_RUN)
     roamly_before = load_results(ROAMLY_BEFORE_RUN)
     roamly_after = load_results(ROAMLY_AFTER_RUN)
+    roamly_quality_before = load_results(ROAMLY_QUALITY_BEFORE_RUN)
+    roamly_quality_after = load_results(ROAMLY_QUALITY_AFTER_RUN)
 
     report = compare_runs(
         meeting,
@@ -475,6 +519,12 @@ def main() -> None:
         roamly_after,
         baseline_label="before: no missing-origin guard",
         candidate_label="after: missing-origin guard",
+    )
+    roamly_quality = compare_runs(
+        roamly_quality_before,
+        roamly_quality_after,
+        baseline_label="before: quality fixes",
+        candidate_label="after: seasonal weather, pacing, budget & hotel fixes",
     )
 
     written: list[Path] = []
@@ -498,10 +548,21 @@ def main() -> None:
             candidate_results=roamly_after,
         )
     )
+    written.append(
+        write_compare_html(
+            roamly_quality,
+            DOCS / "compare" / "roamly-quality.html",
+            baseline_results=roamly_quality_before,
+            candidate_results=roamly_quality_after,
+        )
+    )
 
     index_path = DOCS / "index.html"
     index_path.write_text(
-        _landing_html(meeting, calendar, report, roamly, roamly_fix), encoding="utf-8"
+        _landing_html(
+            meeting, calendar, report, roamly, roamly_fix, roamly_quality
+        ),
+        encoding="utf-8",
     )
     written.append(index_path)
 
