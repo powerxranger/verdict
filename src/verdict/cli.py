@@ -21,6 +21,7 @@ from verdict.calibration import (
 from verdict.compare import compare_runs, load_results, write_compare_markdown
 from verdict.html_report import write_compare_html, write_html
 from verdict.judge import PlanJudge, judge_results
+from verdict.metrics import result_passed
 from verdict.report import write_jsonl, write_markdown
 from verdict.runner import run_suite
 from verdict.schemas import RunResult, Suite
@@ -77,6 +78,23 @@ def run(
         None,
         help="Task file for the roamly suite (default: data/roamly/tasks.json).",
     ),
+    task: Optional[list[str]] = typer.Option(
+        None,
+        "--task",
+        help="Run only these roamly task ids (repeatable or comma-separated).",
+    ),
+    only_failed: Optional[Path] = typer.Option(
+        None,
+        "--only-failed",
+        exists=True,
+        dir_okay=False,
+        help="Re-run only roamly tasks that failed in this previous results.jsonl.",
+    ),
+    smoke: bool = typer.Option(
+        False,
+        "--smoke",
+        help="Run only the smoke tier of the roamly suite (4 representative tasks).",
+    ),
     use_judge: bool = typer.Option(
         False,
         "--judge",
@@ -98,6 +116,22 @@ def run(
     """Run an evaluation suite and write reports."""
     load_dotenv()
 
+    selected_task_ids: list[str] | None = None
+    if task:
+        collected_ids: list[str] = []
+        for value in task:
+            collected_ids.extend(
+                part.strip() for part in value.split(",") if part.strip()
+            )
+        selected_task_ids = collected_ids or None
+
+    if suite != "roamly" and (
+        selected_task_ids or only_failed is not None or smoke
+    ):
+        raise typer.BadParameter(
+            "--task, --only-failed, and --smoke are only supported by the roamly suite."
+        )
+
     agent_factory: Callable[[], object]
 
     if suite == "echo":
@@ -116,7 +150,24 @@ def run(
             temperature=temperature,
         )
     elif suite == "roamly":
-        suite_obj = RoamlySuite(data_path=roamly_tasks)
+        failed_ids: set[str] | None = None
+        if only_failed is not None:
+            previous = load_results(only_failed)
+            failed_ids = {
+                result.task_id for result in previous if not result_passed(result)
+            }
+            if not failed_ids:
+                typer.echo(f"No failed tasks in {only_failed}; nothing to re-run.")
+                raise typer.Exit(code=0)
+        try:
+            suite_obj = RoamlySuite(
+                data_path=roamly_tasks,
+                task_ids=selected_task_ids,
+                only_failed_ids=failed_ids,
+                tier="smoke" if smoke else None,
+            )
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc))
         agent_factory = lambda: RoamlyAgent(
             base_url=roamly_url,
             timeout=roamly_timeout,

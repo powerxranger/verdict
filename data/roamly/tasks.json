@@ -1,5 +1,13 @@
 {
   "description": "Travel-planning eval tasks for Roamly AI. Each task is a natural-language request (or a multi-turn conversation) plus deterministic expectations checked by verdict.suites.roamly. Plan requests include an origin city and a duration (or a concrete date range) because Roamly asks for missing origin or duration before planning.",
+  "tiers": {
+    "smoke": [
+      "paris-spring-5d",
+      "iceland-ring-road-6d",
+      "tokyo-clarify-then-plan",
+      "clarify-missing-origin"
+    ]
+  },
   "tasks": [
     {
       "id": "paris-spring-5d",

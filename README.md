@@ -277,6 +277,35 @@ The calibration report includes mean absolute error, exact and within-one
 agreement, Spearman rank correlation, and quadratic weighted kappa. A schema
 example lives in [`data/roamly/human_labels.example.json`](data/roamly/human_labels.example.json).
 
+### Keeping eval costs down
+
+Every full Roamly run calls the live agent (about six LLM calls and five web
+searches per plan) plus one judge call per plan, so iterate on what changed:
+
+```bash
+# only the tasks you touched (repeatable or comma-separated)
+uv run verdict run --suite roamly --task iceland-ring-road-6d,rome-add-daytrip --judge
+
+# 4 representative tasks: one plan, one road trip, one multi-turn, one routing case
+uv run verdict run --suite roamly --smoke --judge
+
+# re-run just the tasks that failed in a previous results.jsonl
+uv run verdict run --suite roamly --only-failed runs/roamly-17-release/results.jsonl --judge
+
+# re-score existing results without calling Roamly again
+uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/roamly-17-release-judged
+```
+
+- **Search caching:** Roamly caches successful Tavily results in its database
+  (72 h default; 7 days for weather and essentials), so rerunning the same
+  queries does not spend search credits again. Tune with
+  `SEARCH_CACHE_TTL_HOURS` (0 disables).
+- **Off-peak DeepSeek:** off-peak is half price. Peak is 01:00-04:00 and
+  06:00-10:00 UTC on weekdays, so schedule big eval runs outside those windows
+  (or on weekends).
+- **CI:** the Eval gate skips docs-only changes via `paths-ignore`, and its live
+  gates use the stored 10-task baselines.
+
 ## Core concepts
 
 ```text

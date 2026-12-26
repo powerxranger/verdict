@@ -7,9 +7,13 @@ import json
 from pathlib import Path
 
 import httpx
+import pytest
+from typer.testing import CliRunner
 
 from verdict.agents.roamly import RoamlyAgent
-from verdict.schemas import Task
+from verdict.cli import app
+from verdict.report import write_jsonl
+from verdict.schemas import MetricResult, RunResult, Task, Trace
 from verdict.suites.roamly import RoamlySuite
 
 TASKS_PATH = Path(__file__).resolve().parents[1] / "data" / "roamly" / "tasks.json"
@@ -402,6 +406,101 @@ def test_roamly_tasks_load_and_limit() -> None:
     multi = next(task for task in tasks if task.id == "tokyo-clarify-then-plan")
     assert len(multi.input["turns"]) == 2
     assert multi.expected["turn_response_types"] == ["conversation", "plan"]
+
+
+def test_roamly_suite_filters_by_task_tier_and_failed_ids() -> None:
+    smoke = RoamlySuite(data_path=TASKS_PATH, tier="smoke").tasks()
+    # File order is preserved.
+    assert [task.id for task in smoke] == [
+        "paris-spring-5d",
+        "iceland-ring-road-6d",
+        "clarify-missing-origin",
+        "tokyo-clarify-then-plan",
+    ]
+
+    selected = RoamlySuite(
+        data_path=TASKS_PATH,
+        task_ids=["iceland-ring-road-6d", "paris-spring-5d"],
+    ).tasks()
+    # File order is preserved regardless of the order ids were passed in.
+    assert [task.id for task in selected] == ["paris-spring-5d", "iceland-ring-road-6d"]
+
+    failed = RoamlySuite(
+        data_path=TASKS_PATH, only_failed_ids={"rome-add-daytrip"}
+    ).tasks()
+    assert [task.id for task in failed] == ["rome-add-daytrip"]
+    assert len(RoamlySuite(data_path=TASKS_PATH, task_ids=["paris-spring-5d"]).tasks(limit=1)) == 1
+
+    with pytest.raises(ValueError):
+        RoamlySuite(data_path=TASKS_PATH, task_ids=["does-not-exist"]).tasks()
+    with pytest.raises(ValueError):
+        RoamlySuite(data_path=TASKS_PATH, tier="bogus").tasks()
+
+
+def _failed_run_result(task_id: str) -> RunResult:
+    return RunResult(
+        suite="roamly",
+        agent="roamly",
+        task_id=task_id,
+        trace=Trace(
+            task_id=task_id,
+            input={"message": "x"},
+            output=None,
+            metadata={"error": "RuntimeError: boom"},
+        ),
+        metrics=[MetricResult(name="response_type_ok", passed=False, score=0.0)],
+        metadata={"category": "plan"},
+        started_at="2026-01-01T00:00:00+00:00",
+        finished_at="2026-01-01T00:00:01+00:00",
+    )
+
+
+def test_cli_roamly_smoke_task_and_only_failed_dry_run(tmp_path: Path) -> None:
+    runner = CliRunner()
+
+    smoke = runner.invoke(app, ["run", "--suite", "roamly", "--smoke", "--dry-run"])
+    assert smoke.exit_code == 0, smoke.output
+    assert "Loaded 4 task(s)" in smoke.output
+
+    picked = runner.invoke(
+        app,
+        [
+            "run",
+            "--suite",
+            "roamly",
+            "--task",
+            "iceland-ring-road-6d,rome-weekend-3d",
+            "--dry-run",
+        ],
+    )
+    assert picked.exit_code == 0, picked.output
+    assert "Loaded 2 task(s)" in picked.output
+
+    previous = write_jsonl(
+        [
+            _failed_run_result("iceland-ring-road-6d"),
+            _failed_run_result("rome-weekend-3d"),
+        ],
+        tmp_path / "previous.jsonl",
+    )
+    rerun = runner.invoke(
+        app,
+        ["run", "--suite", "roamly", "--only-failed", str(previous), "--dry-run"],
+    )
+    assert rerun.exit_code == 0, rerun.output
+    assert "Loaded 2 task(s)" in rerun.output
+
+    unknown = runner.invoke(
+        app,
+        ["run", "--suite", "roamly", "--task", "nope", "--dry-run"],
+    )
+    assert unknown.exit_code != 0
+
+    wrong_suite = runner.invoke(
+        app,
+        ["run", "--suite", "echo", "--smoke", "--dry-run"],
+    )
+    assert wrong_suite.exit_code != 0
 
 
 def test_roamly_suite_scores_complete_plan() -> None:

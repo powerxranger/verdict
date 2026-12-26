@@ -101,8 +101,20 @@ class RoamlySuite:
 
     name = "roamly"
 
-    def __init__(self, data_path: Optional[Union[str, Path]] = None) -> None:
+    def __init__(
+        self,
+        data_path: Optional[Union[str, Path]] = None,
+        *,
+        task_ids: Optional[list[str]] = None,
+        only_failed_ids: Optional[set[str]] = None,
+        tier: Optional[str] = None,
+    ) -> None:
         self.data_path = Path(data_path) if data_path else DEFAULT_TASKS_PATH
+        self.task_ids = list(task_ids) if task_ids else None
+        self.only_failed_ids = (
+            set(only_failed_ids) if only_failed_ids is not None else None
+        )
+        self.tier = tier
 
     def tasks(self, limit: int | None = None) -> list[Task]:
         if not self.data_path.exists():
@@ -111,7 +123,36 @@ class RoamlySuite:
             )
 
         payload = json.loads(self.data_path.read_text(encoding="utf-8"))
-        entries = payload["tasks"] if isinstance(payload, dict) else payload
+        raw_entries = payload["tasks"] if isinstance(payload, dict) else payload
+        entries = list(raw_entries)
+
+        if self.tier:
+            tiers = payload.get("tiers", {}) if isinstance(payload, dict) else {}
+            allowed = set(tiers.get(self.tier, []))
+            if not allowed:
+                available = ", ".join(sorted(tiers)) or "none"
+                raise ValueError(
+                    f"Unknown roamly tier '{self.tier}' (available: {available})."
+                )
+            entries = [entry for entry in entries if entry["id"] in allowed]
+
+        if self.task_ids:
+            known_ids = {entry["id"] for entry in raw_entries}
+            unknown = [
+                task_id for task_id in self.task_ids if task_id not in known_ids
+            ]
+            if unknown:
+                raise ValueError(
+                    "Unknown roamly task id(s): " + ", ".join(unknown)
+                )
+            wanted = set(self.task_ids)
+            entries = [entry for entry in entries if entry["id"] in wanted]
+
+        if self.only_failed_ids is not None:
+            entries = [
+                entry for entry in entries if entry["id"] in self.only_failed_ids
+            ]
+
         tasks: list[Task] = []
         for entry in entries:
             turns = entry.get("turns")
