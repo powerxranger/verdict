@@ -299,7 +299,9 @@ uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/
 - **Search caching:** Roamly caches successful Tavily results in its database
   (72 h default; 7 days for weather and essentials), so rerunning the same
   queries does not spend search credits again. Tune with
-  `SEARCH_CACHE_TTL_HOURS` (0 disables).
+  `SEARCH_CACHE_TTL_HOURS` (0 disables). The cache lives in Postgres in
+  production, so free-plan restarts keep it warm; `GET /health` reports the
+  active cache backend and unexpired entry count.
 - **Off-peak DeepSeek:** off-peak is half price. Peak is 01:00-04:00 and
   06:00-10:00 UTC on weekdays, so schedule big eval runs outside those windows
   (or on weekends).
