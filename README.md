@@ -233,8 +233,9 @@ uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-17
   `plan_present`, `itinerary_day_count` (partial-credit score),
   `destinations_covered` (accent-folded), `plan_sections_complete` (overview,
   budget, days, hotels, transit, weather, recommendations, follow-ups),
-  `turn_sequence_ok` (multi-turn response-type sequence), and
-  `key_points_covered` (follow-up edits such as "Pompeii").
+  `final_night_at_return_city` (multi-city stays end at the flight-home city
+  when it is one of the bases), `turn_sequence_ok` (multi-turn response-type
+  sequence), and `key_points_covered` (follow-up edits such as "Pompeii").
 
 ### LLM-as-judge
 

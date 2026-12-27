@@ -406,6 +406,7 @@ def test_roamly_agent_records_errors_as_failed_trace() -> None:
         "itinerary_day_count",
         "destinations_covered",
         "plan_sections_complete",
+        "final_night_at_return_city",
     }
     asyncio.run(agent.aclose())
 
@@ -587,6 +588,63 @@ def test_roamly_suite_scores_complete_plan() -> None:
     assert metrics["itinerary_day_count"].score == 1.0
     assert metrics["destinations_covered"].score == 1.0
     assert metrics["plan_sections_complete"].score == 1.0
+
+
+def test_roamly_suite_flags_final_stay_not_at_return_city() -> None:
+    suite = RoamlySuite(data_path=TASKS_PATH)
+    task = Task(
+        id="thailand-island-hop-10d",
+        input={"message": "Plan a 10-day trip to Thailand"},
+        expected={
+            "response_type": "plan",
+            "days": 10,
+            "destinations": ["Bangkok", "Phuket", "Koh Lanta"],
+        },
+    )
+    result = _plan_result(
+        days=10, title="Bangkok, Phuket & Koh Lanta, Thailand"
+    )
+    result["plan"]["flights"] = {
+        "summary": "Fly home from Phuket.",
+        "return_city": "Phuket",
+        "return_airport": "HKT",
+    }
+    result["plan"]["hotels"] = [
+        {"name": "NapPark", "city": "Bangkok", "nights": 3},
+        {"name": "Lub d", "city": "Phuket", "nights": 3},
+        {"name": "Chill & Hill", "city": "Koh Lanta", "nights": 3},
+    ]
+    trace = Trace(task_id=task.id, input={"message": "x"}, output=result, metadata={})
+    metrics = {m.name: m for m in suite.score(task, trace)}
+    bad = metrics["final_night_at_return_city"]
+    assert bad.passed is False
+    assert "return_city='Phuket'" in bad.detail
+    assert "Koh Lanta" in bad.detail
+
+    result["plan"]["hotels"] = [
+        {"name": "NapPark", "city": "Bangkok", "nights": 3},
+        {"name": "Chill & Hill", "city": "Koh Lanta", "nights": 3},
+        {"name": "Lub d", "city": "Phuket", "nights": 3},
+    ]
+    trace_ok = Trace(task_id=task.id, input={"message": "x"}, output=result, metadata={})
+    good = {m.name: m for m in suite.score(task, trace_ok)}["final_night_at_return_city"]
+    assert good.passed is True
+    assert "final_stay='Phuket'" in good.detail
+
+
+def test_roamly_suite_return_city_metric_not_applicable_without_return_city() -> None:
+    suite = RoamlySuite(data_path=TASKS_PATH)
+    task = Task(
+        id="rome",
+        input={"message": "Plan 3 days in Rome"},
+        expected={"response_type": "plan", "days": 3, "destinations": ["Rome"]},
+    )
+    result = _plan_result()
+    trace = Trace(task_id=task.id, input={"message": "x"}, output=result, metadata={})
+    metrics = {m.name: m for m in suite.score(task, trace)}
+    n_a = metrics["final_night_at_return_city"]
+    assert n_a.passed is True
+    assert n_a.detail.startswith("n/a")
 
 
 def test_roamly_suite_partial_credit_on_wrong_days() -> None:

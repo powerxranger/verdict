@@ -20,6 +20,7 @@ runs that stay on one Roamly thread.
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -34,6 +35,80 @@ def _fold(text: str) -> str:
     """Lowercase and strip accents so Reykjavik matches Reykjavík."""
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(char for char in decomposed if not unicodedata.combining(char)).lower()
+
+
+def _fold_place(text: Any) -> str:
+    """Normalize a city/location string for return-logistics comparisons."""
+    decomposed = unicodedata.normalize("NFKD", str(text or ""))
+    ascii_text = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", ascii_text.lower()).split())
+
+
+def _stay_matches_city(hotel: dict[str, Any], city: str) -> bool:
+    target = _fold_place(city)
+    if not target:
+        return False
+    for key in ("city", "location"):
+        folded = _fold_place(hotel.get(key))
+        if folded and (target in folded or folded in target):
+            return True
+    return False
+
+
+def _return_logistics_metric(plan: dict[str, Any]) -> MetricResult:
+    """Check that multi-city stays end at the flight-home city when it is a base.
+
+    Not applicable (passes) when flights did not report a return city, when the
+    stays are single-city, or when the return city is the first base (round-trip
+    hub) or not one of the hotel bases.
+    """
+    flights = plan.get("flights") if isinstance(plan.get("flights"), dict) else {}
+    return_city = str(flights.get("return_city") or "").strip()
+    hotels = plan.get("hotels") if isinstance(plan.get("hotels"), list) else []
+    stays = [
+        hotel
+        for hotel in hotels
+        if isinstance(hotel, dict) and hotel.get("nights")
+    ]
+    if not return_city:
+        return metric(
+            "final_night_at_return_city",
+            passed=True,
+            score=1.0,
+            detail="n/a: flights did not report a return city",
+        )
+    if len(stays) < 2:
+        return metric(
+            "final_night_at_return_city",
+            passed=True,
+            score=1.0,
+            detail=f"n/a: single-city stays (return city {return_city!r})",
+        )
+    final_stay = stays[-1]
+    final_city = str(final_stay.get("city") or final_stay.get("location") or "unknown")
+    if _stay_matches_city(final_stay, return_city):
+        passed = True
+        detail = f"return_city={return_city!r} final_stay={final_city!r}"
+    elif _stay_matches_city(stays[0], return_city):
+        passed = True
+        detail = (
+            f"round-trip hub {return_city!r}; final stay {final_city!r} allowed"
+        )
+    elif not any(_stay_matches_city(hotel, return_city) for hotel in stays):
+        passed = True
+        detail = (
+            f"return_city={return_city!r} is not a hotel base; "
+            f"final stay {final_city!r} allowed"
+        )
+    else:
+        passed = False
+        detail = f"return_city={return_city!r} but final stay is {final_city!r}"
+    return metric(
+        "final_night_at_return_city",
+        passed=passed,
+        score=1.0 if passed else 0.0,
+        detail=detail,
+    )
 
 
 def _combined_text(result: dict[str, Any]) -> str:
@@ -196,6 +271,7 @@ class RoamlySuite:
                     "itinerary_day_count",
                     "destinations_covered",
                     "plan_sections_complete",
+                    "final_night_at_return_city",
                 ]
             return [
                 metric(name, passed=False, score=0.0, detail=detail) for name in names
@@ -282,6 +358,12 @@ class RoamlySuite:
                     score=0.0,
                     detail="missing plan",
                 ),
+                metric(
+                    "final_night_at_return_city",
+                    passed=False,
+                    score=0.0,
+                    detail="missing plan",
+                ),
             ]
 
         metrics.append(
@@ -355,4 +437,5 @@ class RoamlySuite:
                 ),
             )
         )
+        metrics.append(_return_logistics_metric(plan))
         return metrics
