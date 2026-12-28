@@ -535,7 +535,6 @@ def test_roamly_tasks_load_and_limit() -> None:
                 "golden-triangle",
                 "ladakh-",
                 "kerala-",
-                "mussoorie-",
                 "jaipur-",
             )
         )

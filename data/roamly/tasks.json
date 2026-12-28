@@ -453,16 +453,15 @@
       "metadata": {"category": "plan", "num_days": 5}
     },
     {
-      "id": "mussoorie-quetta-3day-multiturn",
+      "id": "delhi-sydney-3day-multiturn",
       "turns": [
-        "Trip from India to Pakistan",
-        "Mussoorie to Quetta",
-        "3 days"
+        "I want to plan a trip from Delhi to Sydney.",
+        "3 days."
       ],
       "expected": {
         "response_type": "conversation",
-        "turn_response_types": ["conversation", "conversation", "conversation"],
-        "turn_intents": ["needs_details", "needs_details", "infeasible"]
+        "turn_response_types": ["conversation", "conversation"],
+        "turn_intents": ["needs_details", "infeasible"]
       },
       "metadata": {"category": "multi_turn"}
     }

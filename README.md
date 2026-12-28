@@ -236,7 +236,7 @@ uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-43
   origin, missing duration, driving across an ocean, and a 3-day London-Sydney
   round trip), and 8 multi-turn conversations (clarify origin or duration then
   plan; add a day trip; switch to train; change hotel; relax one day; generic
-  long-haul short-trip infeasibility; Mussoorie-Quetta 3-day short-trip
+  long-haul short-trip infeasibility; Delhi-Sydney 3-day short-trip
   infeasibility across turns).
 - **Deterministic metrics:** `response_type_ok`, `answer_present`,
   `plan_present`, `itinerary_day_count` (partial-credit score),
@@ -631,7 +631,7 @@ party-total budgets, hotel and transit edits, day-level itinerary edits,
 clarification-by-duration, prompt injection, multi-turn short-trip
 infeasibility, and 10 India-focused tasks (Delhi-Varanasi by train, Mumbai-Goa
 in INR, Bangalore-Coorg, the Golden Triangle, Ladakh, Delhi-Bali in INR, Kerala
-in monsoon, Jaipur, Kerala backwaters, and Mussoorie-Quetta across turns). Runs
+in monsoon, Jaipur, Kerala backwaters, and Delhi-Sydney across turns). Runs
 on the deployed backend on 2026-12-28 with rubric v2 (`deepseek-chat`,
 threshold 3.5):
 
@@ -644,13 +644,13 @@ uv run verdict run --suite roamly --concurrency 2 --judge --output runs/roamly-4
 | Deterministic checks (every check on every task) | 43/43 tasks pass |
 | Router intent checks (`intent_type_ok`, `turn_intents_ok`) | 9/9 pass |
 | Judged plan outputs | 33 |
-| Judge `plan_quality` pass rate | 75.8% (25/33) |
-| Judge mean quality | 3.64 / 5 |
-| India-focused subset (10 tasks) | 10/10 deterministic; 8/9 judged plans pass (mean 3.69) |
-| Mean plan latency | 27.0 s |
+| Judge `plan_quality` pass rate | 63.6% (21/33) |
+| Judge mean quality | 3.59 / 5 |
+| India-focused subset (10 tasks) | 10/10 deterministic; 8/9 judged plans pass (mean 3.71) |
+| Mean plan latency | 27.1 s |
 
-Plan quality is now the weakest area: grounding (3.12) and personalization
-(3.48) trail completeness (3.94) and clarity (3.97). Recurring failures across
+Plan quality is now the weakest area: grounding (3.06) and personalization
+(3.39) trail completeness (3.91) and clarity (4.00). Recurring failures across
 recent runs include:
 
 - `ladakh-roadtrip-8d`: Manali-Leh in one day with no real acclimatization,
@@ -661,9 +661,11 @@ recent runs include:
 - `rome-change-hotel`: hotels switch to Trastevere, but the itinerary and
   overview still check into a hotel in Monti and ignore the new base.
 
-Judge scores near the 3.5 threshold are noisy (for example, `bali-honeymoon-8d`
-and `dubai-stopover-4d` moved between runs), so single borderline verdicts
-should be re-run before acting on them. Full report:
+Judge scores near the 3.5 threshold are noisy: in this run several previously
+passing plans (such as `paris-spring-5d` and `rome-date-range-6d`, both 3.4)
+fell just below the threshold, while some 3.4-3.5 plans from the prior run
+passed. Treat single borderline verdicts as noisy and re-run before acting on
+them. Full report:
 [`docs/reports/roamly-43-baseline.html`](docs/reports/roamly-43-baseline.html).
 
 ## Design principles
