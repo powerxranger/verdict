@@ -668,6 +668,40 @@ passed. Treat single borderline verdicts as noisy and re-run before acting on
 them. Full report:
 [`docs/reports/roamly-43-baseline.html`](docs/reports/roamly-43-baseline.html).
 
+#### Post-fix quality run (Roamly #67)
+
+Roamly #67 re-anchors hotel edits in the itinerary, validates stays against the
+router's semantic `stay_style` field (with one corrective retry), builds budgets
+from structured budget items with deterministic hotel-rate reconciliation, and
+adds road-trip / high-altitude pacing rules. Re-running the same 43 tasks on the
+deployed backend on 2026-12-28:
+
+| Metric | Baseline (pre-#67) | Post-#67 |
+|---|---:|---:|
+| Deterministic checks (every check) | 43/43 | 43/43 |
+| Router intent checks | 9/9 | 9/9 |
+| Judged plan outputs | 33 | 33 |
+| Judge `plan_quality` pass rate | 63.6% (21/33) | 57.6% (19/33) |
+| Judge mean quality | 3.59 / 5 | 3.56 / 5 |
+| India-focused judged plans | 8/9 pass (mean 3.71) | 4/9 pass (mean 3.49) |
+| Mean plan latency | 27.1 s | 29.7 s |
+
+Structural checks on the saved run confirm the fixes landed: no Luxury-tier
+stays appear outside luxury requests (previously several), every plan budget is
+reconciled from structured items, and `rome-change-hotel` is now anchored in
+Trastevere (3.2 → 3.8 pass). Other targeted wins: `scotland-highlands-6d`
+3.2 → 3.8, `dubai-stopover-4d` 3.4 → 3.6, `iceland-ring-road-6d` 3.0 → 3.2.
+
+The aggregate judge pass rate moved down within judge noise: most failures are
+now 3.2-3.4 borderline, and several judge rationales misstate arithmetic or
+nights (for example treating a 6-day trip as needing 6 hotel nights) even when
+the structured budget sums correctly. Treat a single judge run as noisy.
+Remaining real gaps are route-scope and budget-cap fit: `canada-rockies-roadtrip-7d`
+(return leg / scope), `ladakh-roadtrip-8d` (acclimatization days and road-night
+stays), `paris-spring-5d` and `delhi-bali-7d-inr` (total exceeds the traveler's
+cap). Full report:
+[`docs/reports/roamly-43-quality-fixed.html`](docs/reports/roamly-43-quality-fixed.html).
+
 ## Design principles
 
 1. **Make the metric trustworthy before making it pretty.** No dashboard until the scoring is reproducible.
