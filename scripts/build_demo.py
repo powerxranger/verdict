@@ -272,6 +272,13 @@ def _calibration_html(cal_v1: Any, cal_v2: Any, generated: str) -> str:
         "and <a href=\"../compare/roamly-quality.html\">roamly-quality.html</a> keep v1 judge "
         "scores so their before/after comparisons stay on one rubric. Under v2 these same "
         f"12 release plans average {v2_mean:.2f} / 5 ({v2_pass}/{n} at the 3.5 threshold).</li>"
+        "<li><strong>Known disagreement - Iceland 6-day Ring Road:</strong> the human review "
+        "gave <code>iceland-ring-road-6d</code> 4/5 for honestly narrowing an impossible Ring "
+        "Road request to the South Coast &amp; Golden Circle (with the 7-8 day trade-off "
+        "explained), while the v2 judge scores it 3.0-3.4/5 and treats the narrowed route as "
+        "a dropped requirement; the judge also catches a real parallel-planning gap where "
+        "hotels pick an overnight base the itinerary never uses. The task stays in the suite "
+        "and smoke tier - removing an inconvenient failure would weaken the eval.</li>"
         "</ul>"
     )
 
