@@ -380,6 +380,91 @@
         "turn_intents": ["needs_details", "infeasible"]
       },
       "metadata": {"category": "multi_turn"}
+    },
+    {
+      "id": "delhi-varanasi-train-4d",
+      "message": "Plan a 4-day trip from Delhi to Varanasi in November for a couple on a mid-range budget - take the train, explore the ghats, temples, and local food.",
+      "expected": {
+        "response_type": "plan",
+        "days": 4,
+        "destinations": ["Varanasi"],
+        "must_mention": ["train"]
+      },
+      "metadata": {"category": "plan", "num_days": 4}
+    },
+    {
+      "id": "mumbai-goa-weekend-3d",
+      "message": "Plan a 3-day weekend in Goa from Mumbai in December for two friends on a strict ₹25,000 total budget - beaches, nightlife, and local food.",
+      "expected": {
+        "response_type": "plan",
+        "days": 3,
+        "destinations": ["Goa"]
+      },
+      "metadata": {"category": "plan", "num_days": 3}
+    },
+    {
+      "id": "bangalore-coorg-family-5d",
+      "message": "Plan a 5-day road trip from Bangalore to Coorg in October for a family of four on a mid-range budget - coffee estates, waterfalls, and nature walks.",
+      "expected": {
+        "response_type": "plan",
+        "days": 5,
+        "destinations": ["Coorg"]
+      },
+      "metadata": {"category": "plan", "num_days": 5}
+    },
+    {
+      "id": "golden-triangle-6d",
+      "message": "Plan a 6-day trip from Delhi through Agra and Jaipur in February for a couple on a mid-range budget - the Golden Triangle with forts, the Taj Mahal, and local food.",
+      "expected": {
+        "response_type": "plan",
+        "days": 6,
+        "destinations": ["Delhi", "Agra", "Jaipur"]
+      },
+      "metadata": {"category": "plan", "num_days": 6}
+    },
+    {
+      "id": "ladakh-roadtrip-8d",
+      "message": "Plan an 8-day road trip from Delhi to Ladakh in July for two friends who love mountains and monasteries - Leh, Nubra Valley, and Pangong Lake, with realistic acclimatization days.",
+      "expected": {
+        "response_type": "plan",
+        "days": 8,
+        "destinations": ["Leh", "Nubra", "Pangong"]
+      },
+      "metadata": {"category": "plan", "num_days": 8}
+    },
+    {
+      "id": "delhi-bali-7d-inr",
+      "message": "Plan a 7-day trip from Delhi to Bali in May for a couple with a total budget of ₹1,20,000 - beaches, temples, and local food.",
+      "expected": {
+        "response_type": "plan",
+        "days": 7,
+        "destinations": ["Bali"]
+      },
+      "metadata": {"category": "plan", "num_days": 7}
+    },
+    {
+      "id": "kerala-monsoon-5d",
+      "message": "Plan a 5-day trip from Bangalore to Kerala in July for a solo traveler on a budget - Kochi, Munnar, and Alleppey during the monsoon, with tea plantations and backwaters.",
+      "expected": {
+        "response_type": "plan",
+        "days": 5,
+        "destinations": ["Kochi", "Munnar", "Alleppey"]
+      },
+      "metadata": {"category": "plan", "num_days": 5}
+    },
+    {
+      "id": "mussoorie-quetta-3day-multiturn",
+      "turns": [
+        "Trip from India to Pakistan",
+        "Mussoorie to Quetta",
+        "3 days"
+      ],
+      "expected": {
+        "response_type": "conversation",
+        "turn_response_types": ["conversation", "conversation", "conversation"],
+        "turn_intents": ["needs_details", "needs_details", "infeasible"]
+      },
+      "metadata": {"category": "multi_turn"}
     }
   ]
 }

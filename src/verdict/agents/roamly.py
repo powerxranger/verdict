@@ -10,15 +10,17 @@ LangGraph streaming events as Verdict trace steps:
   Multi-turn tasks send every message on the same Roamly thread, record each
   turn's steps and response type, and keep the final turn's result as the trace
   output.
+- Each task gets its own guest profile by default, so a large suite does not
+  exhaust one guest's planning quota. Set ``ROAMLY_API_TOKEN`` (or pass
+  ``token=...``) to reuse an existing bearer token for every task instead.
 
 Environment overrides:
     ROAMLY_API_BASE_URL   backend base URL (defaults to the live demo backend)
-    ROAMLY_API_TOKEN      reuse an existing bearer token instead of creating a guest
+    ROAMLY_API_TOKEN      reuse an existing bearer token instead of creating guests
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import time
@@ -108,7 +110,6 @@ class RoamlyAgent:
         self.timeout = timeout
         self.stream = stream
         self._token = token or os.getenv("ROAMLY_API_TOKEN")
-        self._token_lock = asyncio.Lock()
         self._transport = transport
         self._client: httpx.AsyncClient | None = None
 
@@ -124,21 +125,18 @@ class RoamlyAgent:
         if self._client is not None and not self._client.is_closed:
             await self._client.aclose()
 
-    async def _ensure_token(self) -> str:
+    async def _task_token(self) -> str:
+        """Return the configured token, or a fresh guest token for this task."""
         if self._token:
             return self._token
-        async with self._token_lock:
-            if self._token:
-                return self._token
-            client = self._get_client()
-            response = await client.post(f"{self.base_url}/api/guest")
-            response.raise_for_status()
-            data = response.json()
-            token = data.get("token") if isinstance(data, dict) else None
-            if not token:
-                raise RuntimeError("Roamly guest creation returned no token")
-            self._token = str(token)
-            return self._token
+        client = self._get_client()
+        response = await client.post(f"{self.base_url}/api/guest")
+        response.raise_for_status()
+        data = response.json()
+        token = data.get("token") if isinstance(data, dict) else None
+        if not token:
+            raise RuntimeError("Roamly guest creation returned no token")
+        return str(token)
 
     async def _stream_plan(
         self, message: str, token: str, thread_id: str | None = None
@@ -287,7 +285,7 @@ class RoamlyAgent:
         turn_offset = 0.0
 
         try:
-            token = await self._ensure_token()
+            token = await self._task_token()
             for index, message in enumerate(messages, start=1):
                 turn_offset = time.perf_counter() - started
                 if self.stream:
