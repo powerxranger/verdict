@@ -12,6 +12,9 @@ request plus the expectations Verdict checks on Roamly's structured response:
 - itinerary day count matches the requested trip length
 - requested destinations appear in the plan
 - requested key points (for example a follow-up edit) appear in the result
+- router intent (``intent_type`` or a multi-turn ``turn_intents`` sequence)
+  matches the expected intent, for example ``infeasible`` or
+  ``edit_itinerary``
 
 Tasks may define ``message`` for single-turn runs or ``turns`` for multi-turn
 runs that stay on one Roamly thread.
@@ -143,6 +146,53 @@ def _combined_text(result: dict[str, Any]) -> str:
     return _fold("\n".join(pieces))
 
 
+def _key_points_text(result: dict[str, Any]) -> str:
+    """User-visible text used for ``must_mention`` checks.
+
+    Includes transit and hotel sections in addition to :func:`_combined_text`
+    so follow-up edits that change a stay or transport mode can be verified
+    from the structured plan as well as the answer prose.
+    """
+    pieces = [_combined_text(result)]
+    plan = result.get("plan")
+    if isinstance(plan, dict):
+        flights = plan.get("flights") if isinstance(plan.get("flights"), dict) else {}
+        for key in (
+            "summary",
+            "mode_recommendation",
+            "train_option",
+            "road_option",
+            "season_tips",
+        ):
+            value = flights.get(key)
+            if isinstance(value, str):
+                pieces.append(value)
+        for hotel in plan.get("hotels") or []:
+            if not isinstance(hotel, dict):
+                continue
+            for key in ("name", "tier", "city", "location", "description"):
+                value = hotel.get(key)
+                if isinstance(value, str):
+                    pieces.append(value)
+        for key in ("recommendations", "followup_suggestions"):
+            for item in plan.get(key) or []:
+                if isinstance(item, str):
+                    pieces.append(item)
+    return _fold("\n".join(pieces))
+
+
+def _router_intents(trace: Trace) -> list[str]:
+    """Router intents in turn order, taken from completed router steps."""
+    intents: list[str] = []
+    for step in trace.steps:
+        if step.name != "router":
+            continue
+        intent = (step.metadata or {}).get("intent_type")
+        if isinstance(intent, str) and intent:
+            intents.append(intent)
+    return intents
+
+
 def _plan_sections(plan: dict[str, Any]) -> dict[str, bool]:
     flights = plan.get("flights") if isinstance(plan.get("flights"), dict) else {}
     transit_present = bool(
@@ -253,6 +303,8 @@ class RoamlySuite:
         expected_type = str(expected.get("response_type", "plan"))
         result = trace.output if isinstance(trace.output, dict) else None
         expected_turns = expected.get("turn_response_types")
+        expected_intent = expected.get("intent_type")
+        expected_turn_intents = expected.get("turn_intents")
         must_mention = [str(item) for item in (expected.get("must_mention") or [])]
 
         if result is None:
@@ -261,6 +313,10 @@ class RoamlySuite:
                 or f"no result payload (output={type(trace.output).__name__})"
             )
             names = ["response_type_ok", "answer_present"]
+            if expected_intent:
+                names.append("intent_type_ok")
+            if expected_turn_intents:
+                names.append("turn_intents_ok")
             if expected_turns:
                 names.append("turn_sequence_ok")
             if must_mention:
@@ -288,6 +344,30 @@ class RoamlySuite:
             )
         )
 
+        router_intents = _router_intents(trace)
+        if expected_intent:
+            got_intent = router_intents[-1] if router_intents else None
+            metrics.append(
+                metric(
+                    "intent_type_ok",
+                    passed=got_intent == expected_intent,
+                    score=1.0 if got_intent == expected_intent else 0.0,
+                    detail=f"expected={expected_intent!r} got={got_intent!r}",
+                )
+            )
+
+        if expected_turn_intents:
+            wanted_intents = [str(item) for item in expected_turn_intents]
+            intents_match = router_intents == wanted_intents
+            metrics.append(
+                metric(
+                    "turn_intents_ok",
+                    passed=intents_match,
+                    score=1.0 if intents_match else 0.0,
+                    detail=f"expected={wanted_intents} got={router_intents}",
+                )
+            )
+
         if expected_turns:
             got_turns = list((trace.metadata or {}).get("response_types") or [])
             turns_match = got_turns == list(expected_turns)
@@ -313,7 +393,7 @@ class RoamlySuite:
         )
 
         if must_mention:
-            haystack = _combined_text(result)
+            haystack = _key_points_text(result)
             found = [term for term in must_mention if _fold(term) in haystack]
             missing = [term for term in must_mention if term not in found]
             metrics.append(
