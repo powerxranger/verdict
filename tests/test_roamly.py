@@ -247,16 +247,27 @@ def test_sum_usage_merges_turns() -> None:
     assert _sum_usage([None, "bad"]) is None
 
 
-def test_roamly_agent_reuses_guest_token() -> None:
+def test_roamly_agent_creates_fresh_guest_per_task() -> None:
     calls = {"guest": 0, "stream": 0}
-    base = _transport(_plan_result())
+    seen_auth: list[str] = []
+    events = _plan_events(_plan_result())
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/guest":
             calls["guest"] += 1
+            return httpx.Response(
+                200,
+                json={"success": True, "token": f"guest-token-{calls['guest']}"},
+            )
         if request.url.path == "/api/travel/stream":
             calls["stream"] += 1
-        return base.handle_request(request)
+            seen_auth.append(request.headers["authorization"])
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=_sse(events),
+            )
+        return httpx.Response(404, json={"error": "not found"})
 
     agent = RoamlyAgent(
         base_url="http://roamly.test",
@@ -271,7 +282,45 @@ def test_roamly_agent_reuses_guest_token() -> None:
             await agent.aclose()
 
     asyncio.run(run_two())
-    assert calls == {"guest": 1, "stream": 2}
+    assert calls == {"guest": 2, "stream": 2}
+    assert seen_auth == ["Bearer guest-token-1", "Bearer guest-token-2"]
+
+
+def test_roamly_agent_reuses_explicit_token() -> None:
+    calls = {"guest": 0, "stream": 0}
+    seen_auth: list[str] = []
+    events = _plan_events(_plan_result())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/guest":
+            calls["guest"] += 1
+            return httpx.Response(200, json={"success": True, "token": "unused"})
+        if request.url.path == "/api/travel/stream":
+            calls["stream"] += 1
+            seen_auth.append(request.headers["authorization"])
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                content=_sse(events),
+            )
+        return httpx.Response(404, json={"error": "not found"})
+
+    agent = RoamlyAgent(
+        base_url="http://roamly.test",
+        token="static-token",
+        transport=httpx.MockTransport(handler),
+    )
+
+    async def run_two() -> None:
+        try:
+            await agent.run(Task(id="a", input={"message": "Plan a"}))
+            await agent.run(Task(id="b", input={"message": "Plan b"}))
+        finally:
+            await agent.aclose()
+
+    asyncio.run(run_two())
+    assert calls == {"guest": 0, "stream": 2}
+    assert seen_auth == ["Bearer static-token", "Bearer static-token"]
 
 
 def test_roamly_agent_multi_turn_uses_same_thread() -> None:
@@ -461,8 +510,8 @@ def test_roamly_tasks_load_and_limit() -> None:
     suite = RoamlySuite(data_path=TASKS_PATH)
 
     tasks = suite.tasks()
-    assert len(tasks) == 35
-    assert len({task.id for task in tasks}) == 35
+    assert len(tasks) == 43
+    assert len({task.id for task in tasks}) == 43
     assert tasks[0].id == "paris-spring-5d"
     assert "message" in tasks[0].input
     assert len(suite.tasks(limit=3)) == 3
@@ -471,9 +520,27 @@ def test_roamly_tasks_load_and_limit() -> None:
     for task in tasks:
         category = str(task.metadata.get("category"))
         categories[category] = categories.get(category, 0) + 1
-    assert categories["plan"] == 20
-    assert categories["multi_turn"] == 7
+    assert categories["plan"] == 27
+    assert categories["multi_turn"] == 8
     assert categories["conversation"] + categories["infeasible"] == 8
+
+    india_tasks = [
+        task
+        for task in tasks
+        if task.id.startswith(
+            (
+                "delhi-",
+                "mumbai-",
+                "bangalore-",
+                "golden-triangle",
+                "ladakh-",
+                "kerala-",
+                "mussoorie-",
+                "jaipur-",
+            )
+        )
+    ]
+    assert len(india_tasks) == 10
 
     multi = next(task for task in tasks if task.id == "tokyo-clarify-then-plan")
     assert len(multi.input["turns"]) == 2

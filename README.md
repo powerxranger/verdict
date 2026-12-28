@@ -33,7 +33,7 @@ Most agent evals are either a one-off script or a heavy platform. Verdict sits i
 - [x] `--dry-run` mode for inspecting tasks without spending tokens
 - [x] Self-contained HTML reports (`report.html`, `compare.html`)
 - [x] Trajectory rendering: step timelines and tool calls in reports
-- [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and a 35-task deterministic suite
+- [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and a 43-task deterministic suite
 - [x] LLM-as-judge plan quality rubric + human calibration tooling (12-plan study; rubric v2 tightened for leniency)
 - [x] GitHub Action regression gate
 - [ ] τ-bench retail adapter (pass^k, multi-turn, tool use)
@@ -210,12 +210,14 @@ itinerary) and an `essentials` lane, joined by a `finalize` step. The `roamly`
 suite evaluates the deployed agent end to end over its HTTP API:
 
 ```bash
-uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-35
+uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-43
 ```
 
-- **Agent:** `RoamlyAgent` creates a guest profile, calls `/api/travel/stream`,
-  and pairs `node_start` with `node_complete` events so every trace step records
-  its start, completion, and duration. Plans show a 6-node timeline with real
+- **Agent:** `RoamlyAgent` creates a fresh guest profile per task (so a large
+  suite does not exhaust one guest's planning quota; set `ROAMLY_API_TOKEN` to
+  reuse a static token instead), calls `/api/travel/stream`, and pairs
+  `node_start` with `node_complete` events so every trace step records its
+  start, completion, and duration. Plans show a 6-node timeline with real
   per-node durations (router → flights / hotels / weather / essentials →
   itinerary). Agent failures become failed traces instead of crashing the run.
 - **Multi-turn tasks:** a task may define `turns` instead of a single `message`.
@@ -224,15 +226,18 @@ uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-35
   covers the clarification flow (missing origin or duration → conversation →
   complete details → plan) and follow-up edits ("add a day trip to Pompeii on
   Day 3").
-- **Tasks:** [`data/roamly/tasks.json`](data/roamly/tasks.json) — 35 live tasks:
-  20 single-turn plans (including Roamly's landing-page sample prompts, a
-  date-range duration case, open-jaw and multi-city routes, road trips, and a
-  strict party-total budget), 8 routing/advice/boundary cases (off-topic,
-  prompt injection, travel advice, no-destination advice, missing origin,
-  missing duration, driving across an ocean, and a 3-day London-Sydney round
-  trip), and 7 multi-turn conversations (clarify origin or duration then plan;
-  add a day trip; switch to train; change hotel; relax one day; multi-turn
-  short-trip infeasibility).
+- **Tasks:** [`data/roamly/tasks.json`](data/roamly/tasks.json) — 43 live tasks:
+  27 single-turn plans (including Roamly's landing-page sample prompts, a
+  date-range duration case, open-jaw and multi-city routes, road trips, strict
+  party-total budgets, and 9 India-focused requests such as Delhi-Varanasi by
+  train, Mumbai-Goa in INR, Bangalore-Coorg, the Golden Triangle, Ladakh,
+  Delhi-Bali in INR, and Kerala in monsoon), 8 routing/advice/boundary cases
+  (off-topic, prompt injection, travel advice, no-destination advice, missing
+  origin, missing duration, driving across an ocean, and a 3-day London-Sydney
+  round trip), and 8 multi-turn conversations (clarify origin or duration then
+  plan; add a day trip; switch to train; change hotel; relax one day; generic
+  long-haul short-trip infeasibility; Mussoorie-Quetta 3-day short-trip
+  infeasibility across turns).
 - **Deterministic metrics:** `response_type_ok`, `answer_present`,
   `plan_present`, `itinerary_day_count` (partial-credit score),
   `destinations_covered` (accent-folded), `plan_sections_complete` (overview,
@@ -496,8 +501,8 @@ progress. Use `meeting_recall` and `meeting_gap` to see partial credit.
 ### Roamly AI baseline
 
 This baseline and the two before/after comparisons below are the historical
-17-task release runs. The current 35-task suite baseline is in
-[Expanded 35-task suite baseline](#expanded-35-task-suite-baseline).
+17-task release runs. The current 43-task suite baseline is in
+[Expanded 43-task suite baseline](#expanded-43-task-suite-baseline).
 
 Baseline live run against the deployed Roamly backend on 2026-12-26, before the
 missing-origin guard fix (17 tasks; judge model `deepseek-chat`, threshold 3.5).
@@ -617,48 +622,49 @@ side-by-side comparison.
 > agent outputs, not a change in Roamly's plan quality. See
 > [`docs/reports/roamly-calibration.html`](docs/reports/roamly-calibration.html).
 
-### Expanded 35-task suite baseline
+### Expanded 43-task suite baseline
 
-The current suite has 35 live tasks: 20 single-turn plans, 7 multi-turn
+The current suite has 43 live tasks: 27 single-turn plans, 8 multi-turn
 conversations, 6 routing/advice conversations, and 2 infeasible-request
-boundaries. It adds open-jaw and multi-city routes, road trips, a strict
-party-total budget, hotel and transit edits, day-level itinerary edits,
-clarification-by-duration, prompt injection, and multi-turn short-trip
-infeasibility. Runs on the deployed backend on 2026-12-28 with rubric v2
-(`deepseek-chat`, threshold 3.5):
+boundaries. It adds open-jaw and multi-city routes, road trips, strict
+party-total budgets, hotel and transit edits, day-level itinerary edits,
+clarification-by-duration, prompt injection, multi-turn short-trip
+infeasibility, and 10 India-focused tasks (Delhi-Varanasi by train, Mumbai-Goa
+in INR, Bangalore-Coorg, the Golden Triangle, Ladakh, Delhi-Bali in INR, Kerala
+in monsoon, Jaipur, Kerala backwaters, and Mussoorie-Quetta across turns). Runs
+on the deployed backend on 2026-12-28 with rubric v2 (`deepseek-chat`,
+threshold 3.5):
 
 ```bash
-uv run verdict run --suite roamly --concurrency 2 --judge --output runs/roamly-35-baseline
+uv run verdict run --suite roamly --concurrency 2 --judge --output runs/roamly-43-baseline
 ```
 
 | Metric | Result |
 |---|---:|
-| Deterministic checks (every check on every task) | 35/35 tasks pass |
-| Router intent checks (`intent_type_ok`, `turn_intents_ok`) | 8/8 pass |
-| Judged plan outputs | 26 |
-| Judge `plan_quality` pass rate | 69.2% (18/26) |
-| Judge mean quality | 3.63 / 5 |
-| Mean plan latency | 27.9 s |
+| Deterministic checks (every check on every task) | 43/43 tasks pass |
+| Router intent checks (`intent_type_ok`, `turn_intents_ok`) | 9/9 pass |
+| Judged plan outputs | 33 |
+| Judge `plan_quality` pass rate | 75.8% (25/33) |
+| Judge mean quality | 3.64 / 5 |
+| India-focused subset (10 tasks) | 10/10 deterministic; 8/9 judged plans pass (mean 3.69) |
+| Mean plan latency | 27.0 s |
 
-The 18 new tasks surfaced five plan-quality gaps not covered by the original
-17-task suite (judge rationales):
+Plan quality is now the weakest area: grounding (3.12) and personalization
+(3.48) trail completeness (3.94) and clarity (3.97). Recurring failures across
+recent runs include:
 
-- `rome-change-hotel`: hotels switch to Trastevere, but the itinerary and
-  overview still check into a hotel in Monti and ignore the new base.
+- `ladakh-roadtrip-8d`: Manali-Leh in one day with no real acclimatization,
+  luxury hotels on a mid-range budget, and stay arithmetic that does not add up.
 - `canada-rockies-roadtrip-7d`: the plan silently replaces the requested
   Seattle self-drive with a flight to Calgary and leaves return logistics
   unresolved.
-- `scotland-highlands-6d`: the return flight from Inverness is unspecified and
-  the plan picks a luxury hotel without a stated budget.
-- `vietnam-north-to-south-12d`: the Ha Long Bay overnight cruise overlaps the
-  listed hostel stay, forces a needless return to Hanoi, and skips the
-  requested train option.
-- `greece-islands-9d`: hotel rates add up to more than the stated stay budget.
+- `rome-change-hotel`: hotels switch to Trastevere, but the itinerary and
+  overview still check into a hotel in Monti and ignore the new base.
 
-Judge scores near the 3.5 threshold are noisy: in a repeat run of just the 18
-new tasks, `swiss-alps-openjaw-8d` failed (3.2) while `greece-islands-9d`
-passed (3.6), and in the full run those two swapped. Full report:
-[`docs/reports/roamly-35-baseline.html`](docs/reports/roamly-35-baseline.html).
+Judge scores near the 3.5 threshold are noisy (for example, `bali-honeymoon-8d`
+and `dubai-stopover-4d` moved between runs), so single borderline verdicts
+should be re-run before acting on them. Full report:
+[`docs/reports/roamly-43-baseline.html`](docs/reports/roamly-43-baseline.html).
 
 ## Design principles
 
