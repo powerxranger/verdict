@@ -333,6 +333,26 @@ uv run verdict calibrate \
   --output runs/roamly-17-release-calibration-v2
 ```
 
+#### Known disagreement: Iceland 6-day Ring Road
+
+One labeled plan, `iceland-ring-road-6d`, stays below the 3.5 judge threshold under
+rubric v2 (3.0-3.4 / 5) while the strict human review gave it 4/5. The task asks for
+Iceland's full Ring Road in 6 days, which comfortably needs 7-8 days; the human
+review credited the planner for honestly narrowing the trip to "Iceland: South Coast
+& Golden Circle", explaining the trade-off in the overview, and repeating it in the
+recommendations. The judge still treats the narrowed route as a dropped requirement
+(personalization 3) and also catches a real parallel-planning gap: hotels can pick an
+overnight base the itinerary never uses, and the return drive is still long.
+
+We keep the task in the 17-task suite and the smoke tier rather than removing an
+inconvenient failure - deleting it would cherry-pick the eval and break comparability.
+The disagreement documents two real limits: (1) the judge rubric can treat an
+explained, realistic scope adjustment as a "dropped requirement" defect, and (2)
+hotels and itinerary run in parallel without a shared list of overnight bases. If
+revisited, the principled fixes are to clarify the rubric for explained scope
+adjustments and to pin/share one overnight-base plan between hotels and itinerary -
+not to delete the case.
+
 ### Keeping eval costs down
 
 Every full Roamly run calls the live agent (about six LLM calls and five web
