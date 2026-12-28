@@ -33,7 +33,7 @@ Most agent evals are either a one-off script or a heavy platform. Verdict sits i
 - [x] `--dry-run` mode for inspecting tasks without spending tokens
 - [x] Self-contained HTML reports (`report.html`, `compare.html`)
 - [x] Trajectory rendering: step timelines and tool calls in reports
-- [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and deterministic suite
+- [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and a 35-task deterministic suite
 - [x] LLM-as-judge plan quality rubric + human calibration tooling (12-plan study; rubric v2 tightened for leniency)
 - [x] GitHub Action regression gate
 - [ ] τ-bench retail adapter (pass^k, multi-turn, tool use)
@@ -210,7 +210,7 @@ itinerary) and an `essentials` lane, joined by a `finalize` step. The `roamly`
 suite evaluates the deployed agent end to end over its HTTP API:
 
 ```bash
-uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-17
+uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-35
 ```
 
 - **Agent:** `RoamlyAgent` creates a guest profile, calls `/api/travel/stream`,
@@ -224,18 +224,25 @@ uv run verdict run --suite roamly --concurrency 2 --output runs/roamly-17
   covers the clarification flow (missing origin or duration → conversation →
   complete details → plan) and follow-up edits ("add a day trip to Pompeii on
   Day 3").
-- **Tasks:** [`data/roamly/tasks.json`](data/roamly/tasks.json) — 17 live tasks:
-  10 single-turn plans (including Roamly's landing-page sample prompts and a
-  date-range duration case), 5 routing/advice cases (off-topic, travel advice,
-  no-destination advice, missing origin, missing duration), and 2 multi-turn
-  conversations (clarify then plan; add a day trip).
+- **Tasks:** [`data/roamly/tasks.json`](data/roamly/tasks.json) — 35 live tasks:
+  20 single-turn plans (including Roamly's landing-page sample prompts, a
+  date-range duration case, open-jaw and multi-city routes, road trips, and a
+  strict party-total budget), 8 routing/advice/boundary cases (off-topic,
+  prompt injection, travel advice, no-destination advice, missing origin,
+  missing duration, driving across an ocean, and a 3-day London-Sydney round
+  trip), and 7 multi-turn conversations (clarify origin or duration then plan;
+  add a day trip; switch to train; change hotel; relax one day; multi-turn
+  short-trip infeasibility).
 - **Deterministic metrics:** `response_type_ok`, `answer_present`,
   `plan_present`, `itinerary_day_count` (partial-credit score),
   `destinations_covered` (accent-folded), `plan_sections_complete` (overview,
   budget, days, hotels, transit, weather, recommendations, follow-ups),
   `final_night_at_return_city` (multi-city stays end at the flight-home city
   when it is one of the bases), `turn_sequence_ok` (multi-turn response-type
-  sequence), and `key_points_covered` (follow-up edits such as "Pompeii").
+  sequence), `intent_type_ok` / `turn_intents_ok` (router intent, including
+  `infeasible` and edit intents), and `key_points_covered` (follow-up edits
+  such as "Pompeii", "train", or "Trastevere" across the answer and structured
+  transit/hotel sections).
 
 ### LLM-as-judge
 
@@ -344,7 +351,7 @@ recommendations. The judge still treats the narrowed route as a dropped requirem
 (personalization 3) and also catches a real parallel-planning gap: hotels can pick an
 overnight base the itinerary never uses, and the return drive is still long.
 
-We keep the task in the 17-task suite and the smoke tier rather than removing an
+We keep the task in the full suite and the smoke tier rather than removing an
 inconvenient failure - deleting it would cherry-pick the eval and break comparability.
 The disagreement documents two real limits: (1) the judge rubric can treat an
 explained, realistic scope adjustment as a "dropped requirement" defect, and (2)
@@ -488,6 +495,10 @@ progress. Use `meeting_recall` and `meeting_gap` to see partial credit.
 
 ### Roamly AI baseline
 
+This baseline and the two before/after comparisons below are the historical
+17-task release runs. The current 35-task suite baseline is in
+[Expanded 35-task suite baseline](#expanded-35-task-suite-baseline).
+
 Baseline live run against the deployed Roamly backend on 2026-12-26, before the
 missing-origin guard fix (17 tasks; judge model `deepseek-chat`, threshold 3.5).
 This reflects Roamly's two-lane planner (trip branch + essentials running in
@@ -597,14 +608,57 @@ and `tokyo-clarify-then-plan` 3.2 → 4.2), 14 unchanged. See
 [`docs/compare/roamly-quality.html`](docs/compare/roamly-quality.html) for the
 side-by-side comparison.
 
-> **Judge rubric note:** All judge metrics in the Roamly sections above use
-> rubric v1 so each before/after comparison stays on one rubric. The human
-> calibration study later found v1 lenient: re-judging the same 12 saved release
-> plans with rubric v2 gives a mean of 3.47/5 (5/12 at the 3.5 threshold) and
-> much better agreement with strict human labels (within-one 75%, Spearman 0.53,
-> vs 50% and -0.28 under v1). This is a judge recalibration on unchanged agent
-> outputs, not a change in Roamly's plan quality. See
+> **Judge rubric note:** All judge metrics in the historical Roamly sections
+> above use rubric v1 so each before/after comparison stays on one rubric. The
+> human calibration study later found v1 lenient: re-judging the same 12 saved
+> release plans with rubric v2 gives a mean of 3.47/5 (5/12 at the 3.5 threshold)
+> and much better agreement with strict human labels (within-one 75%, Spearman
+> 0.53, vs 50% and -0.28 under v1). This is a judge recalibration on unchanged
+> agent outputs, not a change in Roamly's plan quality. See
 > [`docs/reports/roamly-calibration.html`](docs/reports/roamly-calibration.html).
+
+### Expanded 35-task suite baseline
+
+The current suite has 35 live tasks: 20 single-turn plans, 7 multi-turn
+conversations, 6 routing/advice conversations, and 2 infeasible-request
+boundaries. It adds open-jaw and multi-city routes, road trips, a strict
+party-total budget, hotel and transit edits, day-level itinerary edits,
+clarification-by-duration, prompt injection, and multi-turn short-trip
+infeasibility. Runs on the deployed backend on 2026-12-28 with rubric v2
+(`deepseek-chat`, threshold 3.5):
+
+```bash
+uv run verdict run --suite roamly --concurrency 2 --judge --output runs/roamly-35-baseline
+```
+
+| Metric | Result |
+|---|---:|
+| Deterministic checks (every check on every task) | 35/35 tasks pass |
+| Router intent checks (`intent_type_ok`, `turn_intents_ok`) | 8/8 pass |
+| Judged plan outputs | 26 |
+| Judge `plan_quality` pass rate | 69.2% (18/26) |
+| Judge mean quality | 3.63 / 5 |
+| Mean plan latency | 27.9 s |
+
+The 18 new tasks surfaced five plan-quality gaps not covered by the original
+17-task suite (judge rationales):
+
+- `rome-change-hotel`: hotels switch to Trastevere, but the itinerary and
+  overview still check into a hotel in Monti and ignore the new base.
+- `canada-rockies-roadtrip-7d`: the plan silently replaces the requested
+  Seattle self-drive with a flight to Calgary and leaves return logistics
+  unresolved.
+- `scotland-highlands-6d`: the return flight from Inverness is unspecified and
+  the plan picks a luxury hotel without a stated budget.
+- `vietnam-north-to-south-12d`: the Ha Long Bay overnight cruise overlaps the
+  listed hostel stay, forces a needless return to Hanoi, and skips the
+  requested train option.
+- `greece-islands-9d`: hotel rates add up to more than the stated stay budget.
+
+Judge scores near the 3.5 threshold are noisy: in a repeat run of just the 18
+new tasks, `swiss-alps-openjaw-8d` failed (3.2) while `greece-islands-9d`
+passed (3.6), and in the full run those two swapped. Full report:
+[`docs/reports/roamly-35-baseline.html`](docs/reports/roamly-35-baseline.html).
 
 ## Design principles
 

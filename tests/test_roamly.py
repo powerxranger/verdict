@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 from verdict.agents.roamly import RoamlyAgent, _sum_usage
 from verdict.cli import app
 from verdict.report import write_jsonl
-from verdict.schemas import MetricResult, RunResult, Task, Trace
+from verdict.schemas import MetricResult, RunResult, Step, Task, Trace
 from verdict.suites.roamly import RoamlySuite
 
 TASKS_PATH = Path(__file__).resolve().parents[1] / "data" / "roamly" / "tasks.json"
@@ -461,10 +461,19 @@ def test_roamly_tasks_load_and_limit() -> None:
     suite = RoamlySuite(data_path=TASKS_PATH)
 
     tasks = suite.tasks()
-    assert len(tasks) == 17
+    assert len(tasks) == 35
+    assert len({task.id for task in tasks}) == 35
     assert tasks[0].id == "paris-spring-5d"
     assert "message" in tasks[0].input
     assert len(suite.tasks(limit=3)) == 3
+
+    categories: dict[str, int] = {}
+    for task in tasks:
+        category = str(task.metadata.get("category"))
+        categories[category] = categories.get(category, 0) + 1
+    assert categories["plan"] == 20
+    assert categories["multi_turn"] == 7
+    assert categories["conversation"] + categories["infeasible"] == 8
 
     multi = next(task for task in tasks if task.id == "tokyo-clarify-then-plan")
     assert len(multi.input["turns"]) == 2
@@ -731,6 +740,140 @@ def test_roamly_suite_key_points_for_follow_up_edit() -> None:
     metrics2 = {metric.name: metric for metric in suite.score(task, trace2)}
     assert metrics2["key_points_covered"].passed is False
     assert metrics2["key_points_covered"].score == 0.0
+
+
+def test_roamly_suite_checks_router_intent_for_infeasible_request() -> None:
+    suite = RoamlySuite(data_path=TASKS_PATH)
+    result = _conversation_result(
+        "You can't drive from New York to London because the route crosses the Atlantic Ocean. "
+        "Consider flying instead, or a road trip within North America."
+    )
+    events = [
+        {"event": "node_start", "node": "router"},
+        {"event": "node_complete", "node": "router", "intent_type": "infeasible"},
+        {"event": "node_start", "node": "quick_reply"},
+        {"event": "node_complete", "node": "quick_reply"},
+        {"event": "complete", "result": result},
+    ]
+    task = Task(
+        id="drive-across-ocean-infeasible",
+        input={"message": "Drive from New York to London"},
+        expected={
+            "response_type": "conversation",
+            "intent_type": "infeasible",
+            "must_mention": ["ocean"],
+        },
+    )
+    trace = asyncio.run(
+        RoamlyAgent(
+            base_url="http://roamly.test",
+            transport=_transport(result, events=events),
+        ).run(task)
+    )
+    metrics = {metric.name: metric for metric in suite.score(task, trace)}
+    assert metrics["intent_type_ok"].passed is True
+    assert metrics["intent_type_ok"].detail == "expected='infeasible' got='infeasible'"
+    assert metrics["key_points_covered"].passed is True
+
+    wrong_intent = Task(
+        id=task.id,
+        input=task.input,
+        expected={"response_type": "conversation", "intent_type": "needs_details"},
+    )
+    wrong_metrics = {metric.name: metric for metric in suite.score(wrong_intent, trace)}
+    assert wrong_metrics["intent_type_ok"].passed is False
+    assert "expected='needs_details' got='infeasible'" in wrong_metrics["intent_type_ok"].detail
+
+
+def test_roamly_suite_checks_multi_turn_router_intents() -> None:
+    suite = RoamlySuite(data_path=TASKS_PATH)
+    result = _conversation_result(
+        "A 3-day round trip from New York to Sydney isn't realistic; plan at least 10 days."
+    )
+    task = Task(
+        id="nyc-sydney-3day-multiturn",
+        input={"message": "Plan a trip", "turns": ["Plan a trip", "3 days"]},
+        expected={
+            "response_type": "conversation",
+            "turn_response_types": ["conversation", "conversation"],
+            "turn_intents": ["needs_details", "infeasible"],
+        },
+    )
+    trace = Trace(
+        task_id=task.id,
+        input=task.input,
+        output=result,
+        steps=[
+            Step(
+                name="router",
+                status="ok",
+                metadata={"intent_type": "needs_details", "turn": 1},
+            ),
+            Step(
+                name="router",
+                status="ok",
+                metadata={"intent_type": "infeasible", "turn": 2},
+            ),
+        ],
+        metadata={"response_types": ["conversation", "conversation"]},
+    )
+    metrics = {metric.name: metric for metric in suite.score(task, trace)}
+    assert metrics["turn_intents_ok"].passed is True
+    assert metrics["turn_sequence_ok"].passed is True
+
+    bad_trace = Trace(
+        task_id=task.id,
+        input=task.input,
+        output=result,
+        steps=[
+            Step(
+                name="router",
+                status="ok",
+                metadata={"intent_type": "needs_details", "turn": 1},
+            ),
+            Step(
+                name="router",
+                status="ok",
+                metadata={"intent_type": "needs_details", "turn": 2},
+            ),
+        ],
+        metadata={"response_types": ["conversation", "conversation"]},
+    )
+    bad_metrics = {metric.name: metric for metric in suite.score(task, bad_trace)}
+    assert bad_metrics["turn_intents_ok"].passed is False
+    assert "got=['needs_details', 'needs_details']" in bad_metrics["turn_intents_ok"].detail
+
+
+def test_roamly_suite_must_mention_reads_plan_transit_and_hotels() -> None:
+    suite = RoamlySuite(data_path=TASKS_PATH)
+    result = _plan_result(days=3, answer="Here is your updated Rome plan with a relaxed pace.")
+    result["plan"]["flights"] = {
+        "summary": "Eurostar train from London to Paris, then onward to Rome.",
+        "mode_recommendation": "Train is the most comfortable option.",
+    }
+    result["plan"]["hotels"] = [
+        {
+            "name": "Hotel Santa Maria",
+            "tier": "Boutique",
+            "city": "Rome",
+            "location": "Trastevere, Rome",
+            "description": "Quiet boutique stay in Trastevere.",
+        }
+    ]
+    task = Task(
+        id="must-mention-from-plan",
+        input={"message": "Plan Rome"},
+        expected={
+            "response_type": "plan",
+            "days": 3,
+            "destinations": ["Rome"],
+            "must_mention": ["Trastevere", "train"],
+        },
+    )
+    trace = Trace(task_id=task.id, input=task.input, output=result, metadata={})
+    metrics = {metric.name: metric for metric in suite.score(task, trace)}
+    assert metrics["key_points_covered"].passed is True
+    assert metrics["key_points_covered"].score == 1.0
 
 
 def test_label_sheet_script_renders_only_plan_cards() -> None:
