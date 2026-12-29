@@ -190,6 +190,16 @@ class RunRequest(BaseModel):
     label: str | None = None
 
 
+class AgentUpdateIn(BaseModel):
+    name: str | None = None
+    base_url: str | None = None
+    api_key: str | None = None
+    clear_api_key: bool = False
+    auth_header: str | None = None
+    auth_scheme: str | None = None
+    stream: bool | None = None
+
+
 class BatchRequest(BaseModel):
     suite: str
     agent_id: str
@@ -710,6 +720,35 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Agent not found.")
         return {"success": True}
 
+    @app.put("/api/agents/{agent_id}")
+    async def update_agent(agent_id: str, payload: AgentUpdateIn) -> dict[str, Any]:
+        existing = next((item for item in store.list_agents() if item["id"] == agent_id), None)
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Agent not found.")
+        updated = dict(existing)
+        if payload.name is not None:
+            name = payload.name.strip()
+            if not name:
+                raise HTTPException(status_code=400, detail="Agent name is required.")
+            updated["name"] = name
+        if payload.base_url is not None:
+            try:
+                updated["base_url"] = validate_agent_url(payload.base_url, resolve=False)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if payload.auth_header is not None:
+            updated["auth_header"] = payload.auth_header.strip() or "Authorization"
+        if payload.auth_scheme is not None:
+            updated["auth_scheme"] = payload.auth_scheme.strip()
+        if payload.stream is not None:
+            updated["stream"] = bool(payload.stream)
+        if payload.clear_api_key:
+            updated["api_key"] = None
+        elif payload.api_key is not None and payload.api_key.strip():
+            updated["api_key"] = payload.api_key.strip()
+        store.add_agent(updated)
+        return {"agent": _sanitize_agent(updated)}
+
     @app.post("/api/agents/{agent_id}/test")
     async def test_agent(agent_id: str) -> dict[str, Any]:
         entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
@@ -844,6 +883,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         if record is None:
             raise HTTPException(status_code=404, detail="Run not found.")
         return record
+
+    @app.delete("/api/runs/{run_id}")
+    async def delete_run(run_id: str) -> dict[str, Any]:
+        if not store.delete("run", run_id):
+            raise HTTPException(status_code=404, detail="Run not found.")
+        return {"success": True}
 
     @app.post("/api/runs")
     async def create_run(payload: RunRequest, request: Request) -> dict[str, Any]:
