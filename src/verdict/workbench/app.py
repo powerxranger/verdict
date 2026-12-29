@@ -24,7 +24,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from verdict.agents.roamly import RoamlyAgent
+from verdict.agents.roamly import DEFAULT_ROAMLY_URL, RoamlyAgent
 from verdict.compare import compare_runs
 from verdict.judge import PlanJudge, judge_results
 from verdict.runner import run_suite
@@ -37,8 +37,6 @@ load_dotenv()
 DEFAULT_TASKS_PATH = (
     Path(__file__).resolve().parents[3] / "data" / "roamly" / "tasks.json"
 )
-MAX_CUSTOM_TASKS = 50
-MAX_TASK_CHARS = 4000
 
 
 def _utc_now() -> str:
@@ -351,6 +349,9 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     per_ip_limit = int(os.getenv("WORKBENCH_RUNS_PER_HOUR", "12"))
     global_limit = int(os.getenv("WORKBENCH_GLOBAL_RUNS_PER_HOUR", "60"))
     max_concurrent = max(1, int(os.getenv("WORKBENCH_MAX_CONCURRENT_RUNS", "1")))
+    max_custom_tasks = max(1, int(os.getenv("WORKBENCH_MAX_CUSTOM_TASKS", "50")))
+    max_task_chars = max(200, int(os.getenv("WORKBENCH_MAX_TASK_CHARS", "4000")))
+    rate_window_seconds = max(60.0, float(os.getenv("WORKBENCH_RATE_WINDOW_SECONDS", "3600")))
     roamly_url = os.getenv("ROAMLY_API_BASE_URL") or None
 
     app = FastAPI(
@@ -372,7 +373,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     global_events: deque[float] = deque()
     ip_events: dict[str, deque[float]] = defaultdict(deque)
     active_runs = 0
-    window_seconds = 3600.0
+    window_seconds = rate_window_seconds
 
     def _prune(events: deque[float], now: float) -> None:
         while events and now - events[0] > window_seconds:
@@ -400,14 +401,14 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 retry_after = max(1, int(window_seconds - (now - global_events[0])))
                 raise HTTPException(
                     status_code=429,
-                    detail=f"Demo-wide hourly run limit reached. Try again in about {retry_after // 60 + 1} minutes.",
+                    detail=f"Demo-wide run limit reached. Try again in about {retry_after // 60 + 1} minutes.",
                     headers={"Retry-After": str(retry_after)},
                 )
             if len(ip_events[ip]) >= per_ip_limit:
                 retry_after = max(1, int(window_seconds - (now - ip_events[ip][0])))
                 raise HTTPException(
                     status_code=429,
-                    detail=f"Hourly run limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
+                    detail=f"Run limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
                     headers={"Retry-After": str(retry_after)},
                 )
             global_events.append(now)
@@ -424,9 +425,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         return {
             "status": "ok",
             "judge_available": _judge_available(),
-            "roamly_base_url": roamly_url
-            or os.getenv("ROAMLY_API_BASE_URL")
-            or "https://roamly-backend-40vo.onrender.com",
+            "roamly_base_url": roamly_url or DEFAULT_ROAMLY_URL,
         }
 
     @app.get("/api/config")
@@ -434,14 +433,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         return {
             "suite": "roamly",
             "judge_available": _judge_available(),
-            "roamly_base_url": roamly_url
-            or os.getenv("ROAMLY_API_BASE_URL")
-            or "https://roamly-backend-40vo.onrender.com",
+            "roamly_base_url": roamly_url or DEFAULT_ROAMLY_URL,
             "limits": {
                 "runs_per_hour_per_ip": per_ip_limit,
                 "runs_per_hour_global": global_limit,
                 "max_concurrent_runs": max_concurrent,
-                "max_custom_tasks": MAX_CUSTOM_TASKS,
+                "max_custom_tasks": max_custom_tasks,
             },
         }
 
@@ -484,19 +481,19 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="A task needs a message (or turns).")
         if len(turns) > 4:
             raise HTTPException(status_code=400, detail="Custom tasks support at most 4 turns.")
-        if _task_chars(entry) > MAX_TASK_CHARS:
+        if _task_chars(entry) > max_task_chars:
             raise HTTPException(
                 status_code=400,
-                detail=f"Task text is too long (max {MAX_TASK_CHARS} characters).",
+                detail=f"Task text is too long (max {max_task_chars} characters).",
             )
 
         builtins, _tiers, _description = _load_builtin_entries()
         custom = store.list_custom()
         existing_ids = {item["id"] for item in builtins} | {item["id"] for item in custom}
-        if len(custom) >= MAX_CUSTOM_TASKS:
+        if len(custom) >= max_custom_tasks:
             raise HTTPException(
                 status_code=400,
-                detail=f"Custom task limit reached ({MAX_CUSTOM_TASKS}). Delete one before adding more.",
+                detail=f"Custom task limit reached ({max_custom_tasks}). Delete one before adding more.",
             )
 
         if payload.id and payload.id.strip():
