@@ -36,8 +36,8 @@ Most agent evals are either a one-off script or a heavy platform. Verdict sits i
 - [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and a 43-task deterministic suite
 - [x] LLM-as-judge plan quality rubric + human calibration tooling (12-plan study; rubric v2 tightened for leniency)
 - [x] GitHub Action regression gate
+- [x] Roamly Eval Workbench: task browser, live single-task runs, trace/judge inspector, history, and run compare (React/Vite + FastAPI)
 - [ ] τ-bench retail adapter (pass^k, multi-turn, tool use)
-- [ ] Minimal read-only dashboard
 
 ## Quickstart
 
@@ -140,6 +140,22 @@ uv run python scripts/build_demo.py
 
 To publish with GitHub Pages, push the repository and set **Settings → Pages →
 Build and deployment → Source: Deploy from a branch → `main` / `/docs`**.
+
+## Roamly Eval Workbench
+
+[`workbench/`](workbench/README.md) contains a small interactive workbench on
+top of the Roamly suite: browse tasks, add custom tasks, run one task live,
+inspect trace/metrics/judge output, and compare saved runs. It is a React/Vite
+frontend plus a thin FastAPI wrapper (`verdict.workbench.app`) around the same
+Verdict runner; API keys stay on the server.
+
+```bash
+uv run uvicorn verdict.workbench.app:app --host 127.0.0.1 --port 8000
+cd workbench/frontend && npm install && npm run dev
+```
+
+Deploy target: FastAPI on Render (root `render.yaml`) + React/Vite on Vercel
+(root directory `workbench/frontend`). See [`workbench/README.md`](workbench/README.md).
 
 ## CI gate
 

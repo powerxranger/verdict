@@ -126,3 +126,25 @@ jobs:
             runs/ci-compare-calendar
           if-no-files-found: ignore
           retention-days: 14
+
+  workbench-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: workbench/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: workbench/frontend
+        run: npm ci
+
+      - name: Type-check and build workbench frontend
+        working-directory: workbench/frontend
+        run: npm run build

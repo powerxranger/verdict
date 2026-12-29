@@ -1,0 +1,700 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ApiError, workbenchApi } from './api';
+import type {
+  ConfigResponse,
+  RunListItem,
+  RunRecord,
+  TasksResponse,
+  WorkbenchTask,
+} from './types';
+import { CompareView } from './components/CompareView';
+import { RunDetail } from './components/RunDetail';
+import { formatDate, formatMs, formatScore } from './format';
+
+type MainTab = 'run' | 'history' | 'compare';
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error) return error.message;
+  return 'Something went wrong.';
+}
+
+function splitCsv(value: string): string[] {
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function ExpectedChips({ task }: { task: WorkbenchTask }) {
+  const expected = task.expected || {};
+  const chips: string[] = [];
+  if (expected.response_type) chips.push(`response: ${String(expected.response_type)}`);
+  if (expected.days) chips.push(`${String(expected.days)} days`);
+  if (Array.isArray(expected.destinations) && expected.destinations.length) {
+    chips.push(`destinations: ${expected.destinations.join(', ')}`);
+  }
+  if (Array.isArray(expected.must_mention) && expected.must_mention.length) {
+    chips.push(`mentions: ${expected.must_mention.join(', ')}`);
+  }
+  if (Array.isArray(expected.turn_response_types)) {
+    chips.push(`turns: ${expected.turn_response_types.join(' → ')}`);
+  }
+  return (
+    <div className="meta-chips">
+      {chips.map((chip) => (
+        <span key={chip} className="chip">
+          {chip}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function PromptBlock({ task }: { task: WorkbenchTask }) {
+  const turns = task.turns && task.turns.length > 0 ? task.turns : null;
+  if (turns) {
+    return (
+      <div className="prompt-turns">
+        {turns.map((turn, index) => (
+          <div key={index} className="prompt-turn">
+            <span className="turn-label">Turn {index + 1}</span>
+            <span>{turn}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return <div className="prompt-message">{task.message}</div>;
+}
+
+function CustomTaskModal({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (task: WorkbenchTask) => void;
+}) {
+  const [taskId, setTaskId] = useState('');
+  const [message, setMessage] = useState('');
+  const [responseType, setResponseType] = useState<'plan' | 'conversation'>('plan');
+  const [days, setDays] = useState('');
+  const [destinations, setDestinations] = useState('');
+  const [keyPoints, setKeyPoints] = useState('');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!message.trim()) {
+      setError('Enter a traveler message for the task.');
+      return;
+    }
+    const expected: Record<string, unknown> = { response_type: responseType };
+    if (responseType === 'plan') {
+      if (days.trim()) {
+        const parsed = Number(days);
+        if (!Number.isInteger(parsed) || parsed < 1) {
+          setError('Days must be a positive integer.');
+          return;
+        }
+        expected.days = parsed;
+      }
+      const destinationList = splitCsv(destinations);
+      if (destinationList.length) expected.destinations = destinationList;
+    }
+    const mentions = splitCsv(keyPoints);
+    if (mentions.length) expected.must_mention = mentions;
+    const metadata = notes.trim() ? { notes: notes.trim() } : {};
+
+    setSaving(true);
+    setError('');
+    try {
+      const created = await workbenchApi.createTask({
+        id: taskId.trim() || undefined,
+        message: message.trim(),
+        expected,
+        metadata,
+      });
+      onCreated(created.task);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <form className="modal panel" onSubmit={submit}>
+        <div className="modal-head">
+          <div>
+            <div className="eyebrow">Custom task</div>
+            <h2>Add a Roamly eval task</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <label>
+          <span>Task ID (optional)</span>
+          <input
+            value={taskId}
+            onChange={(event) => setTaskId(event.target.value)}
+            placeholder="e.g. lisbon-food-4d (auto-generated if blank)"
+          />
+        </label>
+        <label>
+          <span>Traveler message</span>
+          <textarea
+            rows={4}
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder="Plan a 4-day trip from London to Lisbon in October with food markets and day trips."
+            required
+          />
+        </label>
+        <div className="form-grid">
+          <label>
+            <span>Expected response</span>
+            <select
+              value={responseType}
+              onChange={(event) => setResponseType(event.target.value as 'plan' | 'conversation')}
+            >
+              <option value="plan">plan</option>
+              <option value="conversation">conversation</option>
+            </select>
+          </label>
+          {responseType === 'plan' && (
+            <label>
+              <span>Expected days</span>
+              <input
+                value={days}
+                onChange={(event) => setDays(event.target.value)}
+                inputMode="numeric"
+                placeholder="4"
+              />
+            </label>
+          )}
+        </div>
+        {responseType === 'plan' && (
+          <label>
+            <span>Expected destinations (comma-separated)</span>
+            <input
+              value={destinations}
+              onChange={(event) => setDestinations(event.target.value)}
+              placeholder="Lisbon, Sintra"
+            />
+          </label>
+        )}
+        <label>
+          <span>Expected key mentions (comma-separated, optional)</span>
+          <input
+            value={keyPoints}
+            onChange={(event) => setKeyPoints(event.target.value)}
+            placeholder="Lisbon, market"
+          />
+        </label>
+        <label>
+          <span>Notes (optional)</span>
+          <input
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Why this task matters"
+          />
+        </label>
+        {error && <div className="error-box">{error}</div>}
+        <div className="modal-actions">
+          <button type="button" className="secondary-button" onClick={onClose} disabled={saving}>
+            Cancel
+          </button>
+          <button type="submit" className="primary-button" disabled={saving}>
+            {saving ? 'Saving…' : 'Add task'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function App() {
+  const [config, setConfig] = useState<ConfigResponse | null>(null);
+  const [tasks, setTasks] = useState<WorkbenchTask[]>([]);
+  const [tiers, setTiers] = useState<Record<string, string[]>>({});
+  const [runs, setRuns] = useState<RunListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const [tab, setTab] = useState<MainTab>('run');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('all');
+  const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [showCustomForm, setShowCustomForm] = useState(false);
+
+  const [judgeEnabled, setJudgeEnabled] = useState(true);
+  const [judgeThreshold, setJudgeThreshold] = useState('3.5');
+  const [runLabel, setRunLabel] = useState('');
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState('');
+  const [currentRun, setCurrentRun] = useState<RunRecord | null>(null);
+  const [inspecting, setInspecting] = useState(false);
+
+  const loadTasks = async (nextSelectedId?: string) => {
+    const data: TasksResponse = await workbenchApi.listTasks();
+    setTasks(data.tasks);
+    setTiers(data.tiers || {});
+    setSelectedTaskId((current) => {
+      if (nextSelectedId) return nextSelectedId;
+      if (current && data.tasks.some((task) => task.id === current)) return current;
+      if (data.tasks.some((task) => task.id === 'paris-spring-5d')) return 'paris-spring-5d';
+      return data.tasks[0]?.id || '';
+    });
+  };
+
+  const refreshRuns = async () => {
+    const data = await workbenchApi.listRuns();
+    setRuns(data.runs);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [configData, tasksData, runsData] = await Promise.all([
+          workbenchApi.getConfig(),
+          workbenchApi.listTasks(),
+          workbenchApi.listRuns(),
+        ]);
+        if (cancelled) return;
+        setConfig(configData);
+        setJudgeEnabled(configData.judge_available);
+        setTasks(tasksData.tasks);
+        setTiers(tasksData.tiers || {});
+        setRuns(runsData.runs);
+        const initial =
+          tasksData.tasks.find((task) => task.id === 'paris-spring-5d') || tasksData.tasks[0];
+        setSelectedTaskId(initial?.id || '');
+      } catch (err) {
+        if (!cancelled) setLoadError(errorMessage(err));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const categories = useMemo(() => {
+    const values = new Set<string>();
+    for (const task of tasks) {
+      const value = String(task.metadata?.category || 'other');
+      values.add(value);
+    }
+    return Array.from(values).sort();
+  }, [tasks]);
+
+  const filteredTasks = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return tasks.filter((task) => {
+      const taskCategory = String(task.metadata?.category || 'other');
+      if (category !== 'all' && taskCategory !== category) return false;
+      if (!needle) return true;
+      const haystack = [
+        task.id,
+        task.message,
+        ...(task.turns || []),
+        taskCategory,
+        ...task.tier_tags,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [tasks, search, category]);
+
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null;
+
+  const selectTask = (taskId: string) => {
+    setSelectedTaskId(taskId);
+    setTab('run');
+    setRunError('');
+    if (currentRun && currentRun.task_id !== taskId) setCurrentRun(null);
+  };
+
+  const runSelectedTask = async () => {
+    if (!selectedTask || running) return;
+    const threshold = Number(judgeThreshold);
+    if (judgeEnabled && (!Number.isFinite(threshold) || threshold < 1 || threshold > 5)) {
+      setRunError('Judge threshold must be between 1.0 and 5.0.');
+      return;
+    }
+    setRunning(true);
+    setRunError('');
+    try {
+      const record = await workbenchApi.runTask({
+        task_id: selectedTask.id,
+        judge: judgeEnabled && Boolean(config?.judge_available),
+        judge_threshold: judgeEnabled ? threshold : 3.5,
+        label: runLabel.trim() || undefined,
+      });
+      setCurrentRun(record);
+      setRunLabel('');
+      await refreshRuns();
+    } catch (err) {
+      setRunError(errorMessage(err));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const inspectRun = async (runId: string) => {
+    setInspecting(true);
+    setRunError('');
+    try {
+      const record = await workbenchApi.getRun(runId);
+      setCurrentRun(record);
+      if (tasks.some((task) => task.id === record.task_id)) {
+        setSelectedTaskId(record.task_id);
+      }
+      setTab('run');
+    } catch (err) {
+      setRunError(errorMessage(err));
+    } finally {
+      setInspecting(false);
+    }
+  };
+
+  const deleteCustomTask = async (task: WorkbenchTask) => {
+    if (!task.custom) return;
+    if (!window.confirm(`Delete custom task "${task.id}"?`)) return;
+    try {
+      await workbenchApi.deleteTask(task.id);
+      const nextTasks = tasks.filter((item) => item.id !== task.id);
+      if (selectedTaskId === task.id) {
+        const fallback = nextTasks.find((item) => item.id === 'paris-spring-5d') || nextTasks[0];
+        setSelectedTaskId(fallback?.id || '');
+      }
+      await loadTasks();
+    } catch (err) {
+      setRunError(errorMessage(err));
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="app-shell center-screen">
+        <div className="spinner" />
+        <p>Loading tasks and saved runs…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div>
+          <div className="eyebrow">Verdict eval harness</div>
+          <h1>Roamly Eval Workbench</h1>
+          <p className="subtitle">
+            Browse tasks, run one live, inspect Verdict metrics and judge rationales, then compare iterations.
+          </p>
+        </div>
+        <div className="topbar-status">
+          {config && (
+            <>
+              <span className={`pill ${config.judge_available ? 'pill-pass' : 'pill-neutral'}`}>
+                judge {config.judge_available ? 'ready' : 'unavailable'}
+              </span>
+              <span className="summary-chip">
+                {config.limits.runs_per_hour_per_ip} runs/hour · {config.limits.max_concurrent_runs} concurrent
+              </span>
+              <span className="summary-chip source-chip">{config.roamly_base_url}</span>
+            </>
+          )}
+        </div>
+      </header>
+
+      {loadError && (
+        <div className="error-box banner-error">
+          {loadError} Check that the Workbench API is running and VITE_WORKBENCH_API_URL points at it.
+        </div>
+      )}
+
+      <div className="workspace">
+        <aside className="sidebar">
+          <div className="sidebar-head">
+            <div>
+              <h2>Tasks</h2>
+              <span className="muted small">{filteredTasks.length} of {tasks.length}</span>
+            </div>
+            <button className="primary-button compact" onClick={() => setShowCustomForm(true)}>
+              + Custom
+            </button>
+          </div>
+          <input
+            className="search-input"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search id, prompt, category…"
+          />
+          <select
+            className="filter-select"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            <option value="all">All categories</option>
+            {categories.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+          <div className="task-list">
+            {filteredTasks.map((task) => {
+              const taskCategory = String(task.metadata?.category || 'other');
+              return (
+                <div
+                  key={task.id}
+                  className={`task-item ${task.id === selectedTaskId ? 'selected' : ''}`}
+                  onClick={() => selectTask(task.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') selectTask(task.id);
+                  }}
+                >
+                  <div className="task-item-top">
+                    <strong>{task.id}</strong>
+                    <div className="task-badges">
+                      {task.custom && <span className="chip chip-custom">custom</span>}
+                      {task.tier_tags.includes('smoke') && <span className="chip">smoke</span>}
+                    </div>
+                  </div>
+                  <div className="task-preview">
+                    {task.turns?.length ? `${task.turns.length} turns · ${task.turns[0]}` : task.message}
+                  </div>
+                  <div className="task-item-bottom">
+                    <span className="chip">{taskCategory}</span>
+                    {task.custom && (
+                      <button
+                        className="tiny-button danger"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void deleteCustomTask(task);
+                        }}
+                      >
+                        delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {filteredTasks.length === 0 && (
+              <div className="empty-note">No tasks match this filter.</div>
+            )}
+          </div>
+          {Object.keys(tiers).length > 0 && (
+            <div className="sidebar-foot muted small">
+              Tiers: {Object.entries(tiers).map(([name, ids]) => `${name} (${ids.length})`).join(', ')}
+            </div>
+          )}
+        </aside>
+
+        <main className="main-panel">
+          <nav className="main-tabs">
+            <button className={tab === 'run' ? 'main-tab active' : 'main-tab'} onClick={() => setTab('run')}>
+              Run & inspect
+            </button>
+            <button
+              className={tab === 'history' ? 'main-tab active' : 'main-tab'}
+              onClick={() => {
+                setTab('history');
+                void refreshRuns();
+              }}
+            >
+              History ({runs.length})
+            </button>
+            <button
+              className={tab === 'compare' ? 'main-tab active' : 'main-tab'}
+              onClick={() => {
+                setTab('compare');
+                void refreshRuns();
+              }}
+            >
+              Compare
+            </button>
+          </nav>
+
+          {tab === 'run' && (
+            <>
+              {selectedTask ? (
+                <section className="panel task-panel">
+                  <div className="task-panel-head">
+                    <div>
+                      <div className="eyebrow">{selectedTask.custom ? 'Custom task' : 'Roamly suite task'}</div>
+                      <h2>{selectedTask.id}</h2>
+                      <div className="meta-line">
+                        <span>category: {String(selectedTask.metadata?.category || 'other')}</span>
+                        {selectedTask.tier_tags.length > 0 && (
+                          <span>tiers: {selectedTask.tier_tags.join(', ')}</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="expected-box">
+                      <span className="muted small">Expected checks</span>
+                      <ExpectedChips task={selectedTask} />
+                    </div>
+                  </div>
+                  <PromptBlock task={selectedTask} />
+
+                  <div className="run-controls">
+                    <label className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={judgeEnabled && Boolean(config?.judge_available)}
+                        disabled={!config?.judge_available}
+                        onChange={(event) => setJudgeEnabled(event.target.checked)}
+                      />
+                      <span>
+                        LLM judge
+                        {config && !config.judge_available && ' (server key missing)'}
+                      </span>
+                    </label>
+                    {judgeEnabled && config?.judge_available && (
+                      <label className="inline-label">
+                        <span>threshold</span>
+                        <input
+                          className="threshold-input"
+                          type="number"
+                          min={1}
+                          max={5}
+                          step={0.1}
+                          value={judgeThreshold}
+                          onChange={(event) => setJudgeThreshold(event.target.value)}
+                        />
+                      </label>
+                    )}
+                    <input
+                      className="label-input"
+                      value={runLabel}
+                      onChange={(event) => setRunLabel(event.target.value)}
+                      placeholder="Run label (optional, e.g. prompt-v2)"
+                    />
+                    <button
+                      className="primary-button run-button"
+                      onClick={() => void runSelectedTask()}
+                      disabled={running || inspecting}
+                    >
+                      {running ? 'Running live…' : 'Run task live'}
+                    </button>
+                  </div>
+                  {config && (
+                    <div className="muted small">
+                      Uses the server-configured Roamly backend ({config.roamly_base_url}) and server-held keys.
+                    </div>
+                  )}
+                </section>
+              ) : (
+                <div className="panel empty-panel">
+                  <p>Select a task from the sidebar or add a custom task.</p>
+                </div>
+              )}
+
+              {runError && <div className="error-box">{runError}</div>}
+
+              {running && (
+                <div className="panel running-panel">
+                  <div className="spinner" />
+                  <div>
+                    <strong>Running {selectedTask?.id} live…</strong>
+                    <p className="muted small">
+                      Roamly is planning and {judgeEnabled ? 'the judge is scoring the plan' : 'deterministic checks will run'}.
+                      This can take 30–90 seconds.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {inspecting && (
+                <div className="panel running-panel">
+                  <div className="spinner" />
+                  <strong>Loading saved run…</strong>
+                </div>
+              )}
+
+              {currentRun && !running && <RunDetail run={currentRun} />}
+
+              {!currentRun && !running && !inspecting && selectedTask && (
+                <div className="panel empty-panel">
+                  <h3>Ready to evaluate {selectedTask.id}</h3>
+                  <p className="muted">
+                    Run it live to capture a Verdict trace, deterministic checks, and judge rubric for this task.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === 'history' && (
+            <section className="panel">
+              <div className="panel-heading">
+                <h3>Saved runs</h3>
+                <button className="secondary-button compact" onClick={() => void refreshRuns()}>
+                  Refresh
+                </button>
+              </div>
+              {runs.length === 0 ? (
+                <div className="empty-note">No runs yet. Run a task to save the first one.</div>
+              ) : (
+                <div className="history-list">
+                  {runs.map((run) => (
+                    <div key={run.id} className="history-card">
+                      <div className="history-main">
+                        <div className="history-top">
+                          <span className={`pill ${run.summary?.passed ? 'pill-pass' : 'pill-fail'}`}>
+                            {run.summary?.passed ? 'pass' : 'fail'}
+                          </span>
+                          <strong>{run.label}</strong>
+                          <span className="chip">{run.task_id}</span>
+                        </div>
+                        <div className="meta-line">
+                          <span>{formatDate(run.created_at)}</span>
+                          <span>deterministic {run.summary?.deterministic_passed_count}/{run.summary?.deterministic_total}</span>
+                          {run.judge && <span>judge {formatScore(run.summary?.judge_score_5)}</span>}
+                          <span>{formatMs(run.summary?.latency_ms)}</span>
+                        </div>
+                        <div className="history-prompt">{run.task_prompt}</div>
+                      </div>
+                      <button className="secondary-button" onClick={() => void inspectRun(run.id)}>
+                        Inspect
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {tab === 'compare' && <CompareView runs={runs} onInspect={(id) => void inspectRun(id)} />}
+        </main>
+      </div>
+
+      {showCustomForm && (
+        <CustomTaskModal
+          onClose={() => setShowCustomForm(false)}
+          onCreated={(task) => {
+            setShowCustomForm(false);
+            setTasks((current) => [...current, task]);
+            setSelectedTaskId(task.id);
+            setCurrentRun(null);
+            setTab('run');
+            void loadTasks(task.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}

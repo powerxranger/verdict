@@ -5,6 +5,9 @@ venv/
 .pytest_cache/
 runs/
 .env
+workbench/frontend/node_modules/
+workbench/frontend/dist/
+workbench/frontend/.vite/
 data/natural_plan/*.json
 data/natural_plan/*.jsonl
 !data/natural_plan/README.md

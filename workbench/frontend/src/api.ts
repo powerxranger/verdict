@@ -1,0 +1,83 @@
+import type {
+  CompareResponse,
+  ConfigResponse,
+  CreateTaskPayload,
+  RunListItem,
+  RunRecord,
+  TasksResponse,
+  WorkbenchTask,
+} from './types';
+
+const BASE_URL = (import.meta.env.VITE_WORKBENCH_API_URL || '').replace(/\/+$/, '');
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init?.headers || {}),
+      },
+    });
+  } catch {
+    throw new ApiError('Could not reach the Workbench API. Is the backend running?', 0);
+  }
+
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch {
+    // Keep data null and fall back to a generic message below.
+  }
+  if (!response.ok) {
+    const detail =
+      typeof data?.detail === 'string'
+        ? data.detail
+        : data?.detail
+          ? JSON.stringify(data.detail)
+          : `Request failed with HTTP ${response.status}`;
+    throw new ApiError(detail, response.status);
+  }
+  return data as T;
+}
+
+export const workbenchApi = {
+  getConfig: () => request<ConfigResponse>('/api/config'),
+  listTasks: () => request<TasksResponse>('/api/tasks'),
+  createTask: (payload: CreateTaskPayload) =>
+    request<{ task: WorkbenchTask }>('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteTask: (taskId: string) =>
+    request<{ success: boolean }>(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: 'DELETE',
+    }),
+  listRuns: () => request<{ runs: RunListItem[] }>('/api/runs'),
+  getRun: (runId: string) =>
+    request<RunRecord>(`/api/runs/${encodeURIComponent(runId)}`),
+  runTask: (payload: {
+    task_id: string;
+    judge: boolean;
+    judge_threshold?: number;
+    label?: string;
+  }) =>
+    request<RunRecord>('/api/runs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  compare: (baseline: string, candidate: string) =>
+    request<CompareResponse>(
+      `/api/compare?baseline=${encodeURIComponent(baseline)}&candidate=${encodeURIComponent(candidate)}`
+    ),
+};

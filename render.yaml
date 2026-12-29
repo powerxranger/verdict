@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: verdict-workbench-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -e .
+    startCommand: uvicorn verdict.workbench.app:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: WORKBENCH_DATA_DIR
+        value: /tmp/verdict-workbench
+      - key: ROAMLY_API_BASE_URL
+        value: https://roamly-backend-40vo.onrender.com
+      - key: WORKBENCH_RUNS_PER_HOUR
+        value: "12"
+      - key: WORKBENCH_GLOBAL_RUNS_PER_HOUR
+        value: "60"
+      - key: WORKBENCH_MAX_CONCURRENT_RUNS
+        value: "1"
+      - key: WORKBENCH_CORS_ORIGINS
+        value: "*"
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: VERDICT_JUDGE_MODEL
+        value: deepseek-flash
