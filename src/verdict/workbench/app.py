@@ -108,10 +108,28 @@ def summarize_result(result: RunResult) -> dict[str, Any]:
     det_passed = bool(det_scored) and all(m.passed for m in det_scored)
     failed = [m.name for m in result.metrics if m.passed is False]
 
+    # Headline judge metric: prefer the aggregated metric with overall_5 metadata
+    # (works for custom metric names), then the default plan_quality metric, then
+    # a judge-error metric; never pick an individual judge_<criterion> sub-score.
     judge_metric = next(
-        (m for m in result.metrics if _is_judge_result_metric(m)),
+        (m for m in result.metrics if (m.metadata or {}).get("overall_5") is not None),
         None,
     )
+    if judge_metric is None:
+        judge_metric = next((m for m in result.metrics if m.name == "plan_quality"), None)
+    if judge_metric is None:
+        judge_metric = next(
+            (
+                m
+                for m in result.metrics
+                if not m.name.startswith("judge_")
+                and (
+                    (m.detail or "").startswith("judge error")
+                    or "error" in (m.metadata or {})
+                )
+            ),
+            None,
+        )
     judge_passed: bool | None = None
     judge_score_5: float | None = None
     judge_error: str | None = None
