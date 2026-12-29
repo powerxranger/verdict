@@ -9,8 +9,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from verdict.metrics import metric
-from verdict.schemas import Trace
-from verdict.workbench.app import create_app
+from verdict.schemas import MetricResult, RunResult, Trace
+from verdict.workbench.app import create_app, summarize_result
 from verdict.workbench.storage import WorkbenchStorage
 
 
@@ -635,3 +635,48 @@ def test_batch_task_limit_and_validation(tmp_path: Path, monkeypatch) -> None:
             json={"suite": "recipe-eval-suite", "agent_id": "missing"},
         )
         assert missing_agent.status_code == 404
+
+
+def test_summarize_result_prefers_headline_judge_metric() -> None:
+    result = RunResult(
+        suite="recipe-eval-suite",
+        agent="http",
+        task_id="recipe-1",
+        trace=Trace(task_id="recipe-1", input={"message": "hi"}, output={"answer": "Lentil"}),
+        metrics=[
+            MetricResult(name="output_present", passed=True, score=1.0),
+            MetricResult(name="judge_grounding", passed=None, score=0.4, metadata={"raw_score": 2}),
+            MetricResult(
+                name="plan_quality",
+                passed=False,
+                score=0.6,
+                detail="overall 3.00/5 (threshold 3.5)",
+                metadata={
+                    "overall_5": 3.0,
+                    "criteria": {"grounding": 2},
+                    "rationales": {"grounding": "Budget mismatch."},
+                    "model": "deepseek-flash",
+                },
+            ),
+        ],
+        started_at="2026-01-01T00:00:00+00:00",
+        finished_at="2026-01-01T00:00:01+00:00",
+    )
+    summary = summarize_result(result)
+    assert summary["deterministic_passed"] is True
+    assert summary["judge_score_5"] == 3.0
+    assert summary["judge_passed"] is False
+    assert summary["judge_criteria"] == {"grounding": 2}
+    assert summary["passed"] is False
+
+    # Custom headline metric names work via overall_5 metadata too.
+    result.metrics[-1] = MetricResult(
+        name="answer_quality",
+        passed=True,
+        score=0.8,
+        metadata={"overall_5": 4.0, "criteria": {"accuracy": 4}},
+    )
+    custom = summarize_result(result)
+    assert custom["judge_score_5"] == 4.0
+    assert custom["judge_passed"] is True
+    assert custom["passed"] is True
