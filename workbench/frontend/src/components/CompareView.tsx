@@ -131,6 +131,55 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
             </div>
           </div>
 
+          {report.split_deltas && report.split_deltas.length > 0 && (
+            <section className="panel">
+              <h3>Eval split</h3>
+              <p className="muted small">
+                Held-out excludes the four Roamly landing-page showcase prompts.
+              </p>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Split</th>
+                      <th>Baseline pass</th>
+                      <th>Candidate pass</th>
+                      <th>Delta</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.split_deltas.map((split) => {
+                      const label = split.split === 'held_out' ? 'Held-out' : 'Showcase';
+                      const baselineRate =
+                        split.baseline_runs > 0
+                          ? `${split.baseline_passed}/${split.baseline_runs} (${Math.round(
+                              (split.baseline_passed / split.baseline_runs) * 100
+                            )}%)`
+                          : '—';
+                      const candidateRate =
+                        split.candidate_runs > 0
+                          ? `${split.candidate_passed}/${split.candidate_runs} (${Math.round(
+                              (split.candidate_passed / split.candidate_runs) * 100
+                            )}%)`
+                          : '—';
+                      const delta = split.pass_rate_delta;
+                      return (
+                        <tr key={split.split}>
+                          <td>{label}</td>
+                          <td>{baselineRate}</td>
+                          <td>{candidateRate}</td>
+                          <td className={delta && delta < 0 ? 'text-bad' : delta && delta > 0 ? 'text-good' : ''}>
+                            {formatPercent(delta)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
           <section className="panel">
             <h3>Task changes</h3>
             <div className="table-wrap">

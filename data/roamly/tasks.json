@@ -1,5 +1,5 @@
 {
-  "description": "Travel-planning eval tasks for Roamly AI. Each task is a natural-language request (or a multi-turn conversation) plus deterministic expectations checked by verdict.suites.roamly. Plan requests include an origin city and a duration (or a concrete date range) because Roamly asks for missing origin or duration before planning. Expected blocks may also assert router intent (intent_type or turn_intents) and key points (must_mention).",
+  "description": "Travel-planning eval tasks for Roamly AI. Each task is a natural-language request (or a multi-turn conversation) plus deterministic expectations checked by verdict.suites.roamly. Plan requests include an origin city and a duration (or a concrete date range) because Roamly asks for missing origin or duration before planning. Expected blocks may also assert router intent (intent_type or turn_intents) and key points (must_mention). Tasks with metadata.public_sample=true are the four prompts shown on Roamly's landing page; reports and compares split them from the held-out suite.",
   "tiers": {
     "smoke": [
       "paris-spring-5d",
@@ -17,7 +17,7 @@
         "days": 5,
         "destinations": ["Paris"]
       },
-      "metadata": {"category": "plan", "num_days": 5}
+      "metadata": {"category": "plan", "num_days": 5, "public_sample": true}
     },
     {
       "id": "thailand-island-hop-10d",
@@ -27,7 +27,7 @@
         "days": 10,
         "destinations": ["Bangkok", "Phuket", "Lanta"]
       },
-      "metadata": {"category": "plan", "num_days": 10}
+      "metadata": {"category": "plan", "num_days": 10, "public_sample": true}
     },
     {
       "id": "japan-cherry-blossoms-7d",
@@ -37,7 +37,7 @@
         "days": 7,
         "destinations": ["Tokyo", "Kyoto"]
       },
-      "metadata": {"category": "plan", "num_days": 7}
+      "metadata": {"category": "plan", "num_days": 7, "public_sample": true}
     },
     {
       "id": "jaipur-long-weekend-3d",
@@ -47,7 +47,7 @@
         "days": 3,
         "destinations": ["Jaipur"]
       },
-      "metadata": {"category": "plan", "num_days": 3}
+      "metadata": {"category": "plan", "num_days": 3, "public_sample": true}
     },
     {
       "id": "portugal-10d",
@@ -464,6 +464,46 @@
         "turn_intents": ["needs_details", "infeasible"]
       },
       "metadata": {"category": "multi_turn"}
+    },
+    {
+      "id": "seville-budget-4d",
+      "message": "Plan a 4-day trip from Madrid to Seville in May for two on a total budget of €1,600 — a boutique guesthouse, tapas bars, the Alcázar, flamenco, and walkable neighborhoods.",
+      "expected": {
+        "response_type": "plan",
+        "days": 4,
+        "destinations": ["Seville"]
+      },
+      "metadata": {"category": "plan", "num_days": 4}
+    },
+    {
+      "id": "seoul-taipei-9d",
+      "message": "Plan a 9-day trip from Vancouver to Seoul and Taipei in October for a solo traveler — street food markets, temples, museums, and efficient rail or short flights between the two cities.",
+      "expected": {
+        "response_type": "plan",
+        "days": 9,
+        "destinations": ["Seoul", "Taipei"]
+      },
+      "metadata": {"category": "plan", "num_days": 9}
+    },
+    {
+      "id": "copenhagen-malmo-family-5d",
+      "message": "Plan a 5-day family rail trip from London to Copenhagen and Malmö in July for two adults and two kids — castles, harbor swims, playgrounds, and relaxed pacing with trains between cities.",
+      "expected": {
+        "response_type": "plan",
+        "days": 5,
+        "destinations": ["Copenhagen", "Malmo"]
+      },
+      "metadata": {"category": "plan", "num_days": 5}
+    },
+    {
+      "id": "marrakech-long-weekend-3d",
+      "message": "Plan a 3-day long weekend in Marrakech from Madrid in November for a couple — a mid-range riad, souks, gardens, hammam, and local food.",
+      "expected": {
+        "response_type": "plan",
+        "days": 3,
+        "destinations": ["Marrakech"]
+      },
+      "metadata": {"category": "plan", "num_days": 3}
     }
   ]
 }

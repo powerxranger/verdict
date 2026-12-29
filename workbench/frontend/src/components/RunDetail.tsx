@@ -153,6 +153,7 @@ export function RunDetail({ run }: { run: RunRecord }) {
           <h2>{run.label}</h2>
           <div className="meta-line">
             <span>Task: {run.task_id}</span>
+            {run.result.metadata?.public_sample === true && <span>split: showcase</span>}
             <span>{formatDate(run.created_at)}</span>
             <span>{run.id}</span>
           </div>

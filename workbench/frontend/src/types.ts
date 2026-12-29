@@ -112,6 +112,17 @@ export interface RunListItem {
   summary: RunSummary;
 }
 
+export interface SplitDelta {
+  split: string;
+  baseline_runs: number;
+  baseline_passed: number;
+  baseline_pass_rate?: number | null;
+  candidate_runs: number;
+  candidate_passed: number;
+  candidate_pass_rate?: number | null;
+  pass_rate_delta?: number | null;
+}
+
 export interface MetricDelta {
   name: string;
   baseline_passed?: number | null;
@@ -143,6 +154,7 @@ export interface CompareReport {
   baseline_runs: number;
   candidate_runs: number;
   metric_deltas: MetricDelta[];
+  split_deltas?: SplitDelta[];
   task_changes: TaskChange[];
   regressions: number;
   improvements: number;

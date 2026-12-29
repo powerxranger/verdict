@@ -471,6 +471,9 @@ export default function App() {
                     <strong>{task.id}</strong>
                     <div className="task-badges">
                       {task.custom && <span className="chip chip-custom">custom</span>}
+                      {task.metadata?.public_sample === true && (
+                        <span className="chip chip-showcase">showcase</span>
+                      )}
                       {task.tier_tags.includes('smoke') && <span className="chip">smoke</span>}
                     </div>
                   </div>
@@ -540,6 +543,9 @@ export default function App() {
                       <h2>{selectedTask.id}</h2>
                       <div className="meta-line">
                         <span>category: {String(selectedTask.metadata?.category || 'other')}</span>
+                        <span>
+                          split: {selectedTask.metadata?.public_sample === true ? 'showcase' : 'held-out'}
+                        </span>
                         {selectedTask.tier_tags.length > 0 && (
                           <span>tiers: {selectedTask.tier_tags.join(', ')}</span>
                         )}

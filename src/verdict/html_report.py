@@ -18,6 +18,7 @@ from verdict.compare import CompareReport, TaskChange
 from verdict.metrics import result_passed
 from verdict.report import pass_hat_k, wilson_interval
 from verdict.schemas import RunResult, Step, ToolCall
+from verdict.splits import split_breakdown
 
 BASE_CSS = """
 :root {
@@ -612,6 +613,29 @@ def _breakdown_panel(results: list[RunResult], key: str) -> str | None:
     )
 
 
+def _split_panel(rows: list[dict[str, Any]]) -> str | None:
+    if not rows:
+        return None
+    table_rows = []
+    for row in rows:
+        label = "Held-out" if row["split"] == "held_out" else "Showcase (public samples)"
+        table_rows.append(
+            f"<tr><td>{_esc(label)}</td>"
+            f'<td class="num">{row["runs"]}</td>'
+            f'<td class="num">{row["passed"]}</td>'
+            f"<td>{_rate_html(row['passed'], row['runs'])}</td></tr>"
+        )
+    return (
+        '<section class="panel"><h2>Eval split</h2>'
+        '<p class="muted">Showcase prompts are the four tasks shown on Roamly\'s landing page; '
+        "the held-out split is the independent headline.</p>"
+        '<div class="table-wrap"><table><thead><tr>'
+        '<th>Split</th><th class="num">Runs</th><th class="num">Passed</th>'
+        "<th>Pass rate (95% CI)</th></tr></thead><tbody>"
+        f"{''.join(table_rows)}</tbody></table></div></section>"
+    )
+
+
 def _consistency_panel(results: list[RunResult]) -> str | None:
     grouped: dict[str, list[RunResult]] = defaultdict(list)
     for result in results:
@@ -720,7 +744,21 @@ def render_run_html(results: list[RunResult]) -> str:
             "bad" if failed_runs else "good",
         )
     )
+    split_rows = split_breakdown(results)
+    if split_rows:
+        held = next(row for row in split_rows if row["split"] == "held_out")
+        if held["runs"]:
+            cards.append(
+                _card(
+                    "Held-out pass rate",
+                    f"{held['pass_rate']:.1%}",
+                    f"{held['passed']} / {held['runs']} runs · excludes showcase prompts",
+                )
+            )
     body.append(f'<section class="cards">{"".join(cards)}</section>')
+    split_panel = _split_panel(split_rows)
+    if split_panel:
+        body.append(split_panel)
 
     # Metrics table.
     if metric_counts:
@@ -1114,6 +1152,25 @@ def render_compare_html(
         '<th class="num">Candidate score</th><th>Delta score</th>'
         f"</tr></thead><tbody>{''.join(metric_rows)}</tbody></table></div></section>"
     )
+
+    if report.split_deltas:
+        split_rows = []
+        for split in report.split_deltas:
+            label = "Held-out" if split.split == "held_out" else "Showcase"
+            split_rows.append(
+                f"<tr><td>{_esc(label)}</td>"
+                f"<td>{_rate_html(split.baseline_passed, split.baseline_runs)}</td>"
+                f"<td>{_rate_html(split.candidate_passed, split.candidate_runs)}</td>"
+                f"<td>{_format_pp(split.pass_rate_delta)}</td></tr>"
+            )
+        body.append(
+            '<section class="panel"><h2>Eval split</h2>'
+            '<p class="muted">Held-out excludes the four Roamly landing-page showcase prompts.</p>'
+            '<div class="table-wrap"><table><thead><tr>'
+            "<th>Split</th><th>Baseline pass</th><th>Candidate pass</th>"
+            "<th>Delta pass</th></tr></thead><tbody>"
+            f"{''.join(split_rows)}</tbody></table></div></section>"
+        )
 
     body += _change_table(
         "Regressions",
