@@ -133,10 +133,20 @@ def test_list_tasks_returns_roamly_suite(tmp_path: Path, monkeypatch) -> None:
     payload = response.json()
     assert payload["suite"] == "roamly"
     ids = {task["id"] for task in payload["tasks"]}
-    assert len(ids) == 43
+    assert len(ids) == 47
     assert "rome-weekend-3d" in ids
+    assert "seville-budget-4d" in ids
     assert "paris-spring-5d" in payload["tiers"]["smoke"]
     assert all(task["custom"] is False for task in payload["tasks"])
+    public_samples = {
+        task["id"] for task in payload["tasks"] if task["metadata"].get("public_sample") is True
+    }
+    assert public_samples == {
+        "paris-spring-5d",
+        "thailand-island-hop-10d",
+        "japan-cherry-blossoms-7d",
+        "jaipur-long-weekend-3d",
+    }
 
 
 def test_add_list_and_delete_custom_task(tmp_path: Path, monkeypatch) -> None:
@@ -230,6 +240,7 @@ def test_run_task_saves_history_and_compare(tmp_path: Path, monkeypatch) -> None
     payload = compared.json()
     assert payload["report"]["regressions"] == 1
     assert payload["report"]["task_changes"][0]["change"] == "regression"
+    assert payload["report"]["split_deltas"]
     assert payload["candidate"]["summary"]["judge_passed"] is False
 
     assert client.get("/api/runs/missing-run").status_code == 404

@@ -510,9 +510,18 @@ def test_roamly_tasks_load_and_limit() -> None:
     suite = RoamlySuite(data_path=TASKS_PATH)
 
     tasks = suite.tasks()
-    assert len(tasks) == 43
-    assert len({task.id for task in tasks}) == 43
+    assert len(tasks) == 47
+    assert len({task.id for task in tasks}) == 47
     assert tasks[0].id == "paris-spring-5d"
+    public_samples = {
+        task.id for task in tasks if task.metadata.get("public_sample") is True
+    }
+    assert public_samples == {
+        "paris-spring-5d",
+        "thailand-island-hop-10d",
+        "japan-cherry-blossoms-7d",
+        "jaipur-long-weekend-3d",
+    }
     assert "message" in tasks[0].input
     assert len(suite.tasks(limit=3)) == 3
 
@@ -520,7 +529,7 @@ def test_roamly_tasks_load_and_limit() -> None:
     for task in tasks:
         category = str(task.metadata.get("category"))
         categories[category] = categories.get(category, 0) + 1
-    assert categories["plan"] == 27
+    assert categories["plan"] == 31
     assert categories["multi_turn"] == 8
     assert categories["conversation"] + categories["infeasible"] == 8
 

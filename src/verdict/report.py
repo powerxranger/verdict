@@ -8,6 +8,7 @@ from pathlib import Path
 
 from verdict.metrics import result_passed
 from verdict.schemas import RunResult
+from verdict.splits import split_breakdown
 
 
 def wilson_interval(passed: int, total: int, z: float = 1.96) -> tuple[float, float]:
@@ -231,6 +232,22 @@ def write_markdown(results: list[RunResult], path: str | Path) -> Path:
     if results:
         lines.append(f"- Suite: `{results[0].suite}`")
         lines.append(f"- Agent: `{results[0].agent}`")
+
+    split_rows = split_breakdown(results)
+    if split_rows:
+        lines += [
+            "",
+            "## Eval split",
+            "",
+            "| Split | Runs | Passed | Pass rate (95% CI) |",
+            "|---|---:|---:|---:|",
+        ]
+        for row in split_rows:
+            label = "Held-out" if row["split"] == "held_out" else "Showcase"
+            lines.append(
+                f"| {label} | {row['runs']} | {row['passed']} | "
+                f"{format_rate(row['passed'], row['runs'])} |"
+            )
 
     lines += [
         "",

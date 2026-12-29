@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from verdict.metrics import result_passed
 from verdict.report import format_rate
 from verdict.schemas import RunResult
+from verdict.splits import split_breakdown
 
 
 class MetricDelta(BaseModel):
@@ -56,6 +57,19 @@ class CostLatency(BaseModel):
     candidate_total_cost_usd: float | None = None
 
 
+class SplitDelta(BaseModel):
+    """Pass rate comparison for a held-out/showcase split."""
+
+    split: str
+    baseline_runs: int = 0
+    baseline_passed: int = 0
+    baseline_pass_rate: float | None = None
+    candidate_runs: int = 0
+    candidate_passed: int = 0
+    candidate_pass_rate: float | None = None
+    pass_rate_delta: float | None = None
+
+
 class CompareReport(BaseModel):
     """Full comparison report."""
 
@@ -65,6 +79,7 @@ class CompareReport(BaseModel):
     candidate_runs: int
     metric_deltas: list[MetricDelta]
     task_changes: list[TaskChange]
+    split_deltas: list[SplitDelta] = Field(default_factory=list)
     regressions: int
     improvements: int
     unchanged: int
@@ -284,6 +299,33 @@ def compare_runs(
     base_mean_cost = _mean(baseline_cost)
     cand_mean_cost = _mean(candidate_cost)
 
+    base_splits = {row["split"]: row for row in split_breakdown(baseline)}
+    cand_splits = {row["split"]: row for row in split_breakdown(candidate)}
+    split_deltas: list[SplitDelta] = []
+    for label in ("held_out", "showcase"):
+        if label not in base_splits and label not in cand_splits:
+            continue
+        base_row = base_splits.get(label, {})
+        cand_row = cand_splits.get(label, {})
+        base_rate = base_row.get("pass_rate")
+        cand_rate = cand_row.get("pass_rate")
+        split_deltas.append(
+            SplitDelta(
+                split=label,
+                baseline_runs=int(base_row.get("runs", 0)),
+                baseline_passed=int(base_row.get("passed", 0)),
+                baseline_pass_rate=base_rate,
+                candidate_runs=int(cand_row.get("runs", 0)),
+                candidate_passed=int(cand_row.get("passed", 0)),
+                candidate_pass_rate=cand_rate,
+                pass_rate_delta=(
+                    cand_rate - base_rate
+                    if cand_rate is not None and base_rate is not None
+                    else None
+                ),
+            )
+        )
+
     return CompareReport(
         baseline=baseline_label,
         candidate=candidate_label,
@@ -291,6 +333,7 @@ def compare_runs(
         candidate_runs=len(candidate),
         metric_deltas=metric_deltas,
         task_changes=task_changes,
+        split_deltas=split_deltas,
         regressions=counts["regression"],
         improvements=counts["improvement"],
         unchanged=counts["unchanged"],
@@ -404,6 +447,23 @@ def write_compare_markdown(report: CompareReport, path: str | Path) -> Path:
             f"{_format_score(delta.candidate_mean_score)} | "
             f"{_format_score_delta(delta.mean_score_delta)} |"
         )
+
+    if report.split_deltas:
+        lines += [
+            "",
+            "## Eval split",
+            "",
+            "| Split | Baseline | Candidate | Delta |",
+            "|---|---:|---:|---:|",
+        ]
+        for split in report.split_deltas:
+            label = "Held-out" if split.split == "held_out" else "Showcase"
+            lines.append(
+                f"| {label} | "
+                f"{_format_rate_fields(split.baseline_passed, split.baseline_runs)} | "
+                f"{_format_rate_fields(split.candidate_passed, split.candidate_runs)} | "
+                f"{_format_pp(split.pass_rate_delta)} |"
+            )
 
     def _task_table(title: str, changes: list[TaskChange]) -> list[str]:
         if not changes:

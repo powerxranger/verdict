@@ -507,6 +507,11 @@ h4 {
   color: #9a5b00;
 }
 
+.chip-showcase {
+  background: #fce7f3;
+  color: #9d174d;
+}
+
 .score-chip {
   background: var(--accent-soft);
   color: var(--accent);
