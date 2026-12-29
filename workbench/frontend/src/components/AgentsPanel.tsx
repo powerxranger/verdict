@@ -23,6 +23,7 @@ export function AgentsPanel({
   const [apiKey, setApiKey] = useState('');
   const [authHeader, setAuthHeader] = useState('Authorization');
   const [authScheme, setAuthScheme] = useState('Bearer');
+  const [transport, setTransport] = useState<'json' | 'sse'>('json');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [testingId, setTestingId] = useState('');
@@ -44,6 +45,7 @@ export function AgentsPanel({
         api_key: apiKey.trim() || undefined,
         auth_header: authHeader.trim() || 'Authorization',
         auth_scheme: authScheme.trim(),
+        stream: transport === 'sse',
       });
       setId('');
       setName('');
@@ -51,6 +53,7 @@ export function AgentsPanel({
       setApiKey('');
       setAuthHeader('Authorization');
       setAuthScheme('Bearer');
+      setTransport('json');
       await onAgentsChanged();
     } catch (err) {
       setFormError(errorMessage(err));
@@ -92,8 +95,12 @@ export function AgentsPanel({
           <div>
             <h3>Agents</h3>
             <p className="muted small">
-              Verdict POSTs <code>{'{ task_id, input, expected, metadata }'}</code> as JSON and reads back{' '}
-              <code>{'{ output, steps?, tool_calls?, latency_ms?, cost_usd?, metadata? }'}</code>.
+              Verdict POSTs <code>{'{ task_id, input, expected, metadata }'}</code> as JSON. In <strong>JSON</strong>{' '}
+              mode it reads back{' '}
+              <code>{'{ output, steps?, tool_calls?, latency_ms?, cost_usd?, metadata? }'}</code>. In{' '}
+              <strong>SSE</strong> mode it sends <code>Accept: text/event-stream</code> and consumes{' '}
+              <code>node_start</code> / <code>node_complete</code> / <code>complete</code> / <code>error</code>{' '}
+              events into trace steps and the final output.
             </p>
           </div>
         </div>
@@ -106,6 +113,7 @@ export function AgentsPanel({
                   <div className="history-top">
                     <strong>{agent.name}</strong>
                     <span className="chip">{agent.adapter}</span>
+                    <span className="chip">{agent.stream ? 'sse' : 'json'}</span>
                     {agent.built_in && <span className="chip chip-showcase">built-in</span>}
                     {agent.has_auth && <span className="chip">auth configured</span>}
                   </div>
@@ -199,6 +207,16 @@ export function AgentsPanel({
           </label>
           <div className="form-grid">
             <label>
+              <span>Response mode</span>
+              <select
+                value={transport}
+                onChange={(event) => setTransport(event.target.value as 'json' | 'sse')}
+              >
+                <option value="json">JSON (single response)</option>
+                <option value="sse">SSE stream (node events)</option>
+              </select>
+            </label>
+            <label>
               <span>Auth header</span>
               <input
                 value={authHeader}
@@ -206,15 +224,15 @@ export function AgentsPanel({
                 placeholder="Authorization"
               />
             </label>
-            <label>
-              <span>Auth scheme</span>
-              <input
-                value={authScheme}
-                onChange={(event) => setAuthScheme(event.target.value)}
-                placeholder="Bearer (leave blank for raw key)"
-              />
-            </label>
           </div>
+          <label>
+            <span>Auth scheme</span>
+            <input
+              value={authScheme}
+              onChange={(event) => setAuthScheme(event.target.value)}
+              placeholder="Bearer (leave blank for raw key)"
+            />
+          </label>
           {formError && <div className="error-box">{formError}</div>}
           <div className="modal-actions">
             <button type="submit" className="primary-button" disabled={saving}>

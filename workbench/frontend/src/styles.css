@@ -1166,7 +1166,8 @@ h4 {
   color: #475467;
 }
 
-.agent-form input {
+.agent-form input,
+.agent-form select {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -1176,7 +1177,8 @@ h4 {
   outline: none;
 }
 
-.agent-form input:focus {
+.agent-form input:focus,
+.agent-form select:focus {
   border-color: #8ca3ee;
   box-shadow: 0 0 0 3px rgba(53, 87, 214, 0.12);
 }
