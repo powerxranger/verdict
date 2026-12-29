@@ -3,7 +3,7 @@
 A lightweight, local-first evaluation harness for LLM agents.
 
 [![Eval gate](https://github.com/powerxranger/verdict/actions/workflows/eval-gate.yml/badge.svg?branch=main)](https://github.com/powerxranger/verdict/actions/workflows/eval-gate.yml)
-[![Live demo](https://img.shields.io/badge/Live_demo-Visit-4F46E5?style=flat-square)](https://powerxranger.github.io/verdict/)
+[![Live workbench](https://img.shields.io/badge/Live_workbench-Visit-4F46E5?style=flat-square)](https://verdict-workbench.vercel.app)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -112,15 +112,17 @@ Every `verdict run` and `verdict report` writes a single self-contained
 - Machine-readable data is embedded as JSON in
   `<script type="application/json" id="verdict-data">`.
 
-Because it is a static file, `report.html` / `compare.html` can be published
-as-is on GitHub Pages or any static host for a public demo.
+Because it is a static file, `report.html` / `compare.html` can be opened
+locally or published as-is on any static host.
 
 Use `--baseline-label` / `--candidate-label` on `verdict compare` to give runs
 readable names in the reports instead of file paths.
 
-## Public demo
+## Static report artifacts
 
-A ready-to-publish static demo lives in [`docs/`](docs/index.html):
+Archived static report pages live in [`docs/`](docs/index.html). GitHub Pages
+hosting has been retired; the live interactive demo is the Roamly Eval
+Workbench below.
 
 - `docs/index.html` — landing page with headline numbers and links
 - `docs/compare/regression.html` — regression report with side-by-side traces
@@ -138,10 +140,9 @@ Rebuild it from the recorded runs in `runs/`:
 uv run python scripts/build_demo.py
 ```
 
-To publish with GitHub Pages, push the repository and set **Settings → Pages →
-Build and deployment → Source: Deploy from a branch → `main` / `/docs`**.
-
 ## Roamly Eval Workbench
+
+Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.onrender.com)
 
 [`workbench/`](workbench/README.md) contains a small interactive workbench on
 top of the Roamly suite: browse tasks, add custom tasks, run one task live,
@@ -469,11 +470,11 @@ data/roamly/
 scripts/
   download_natural_plan.py
   make_label_sheet.py # self-contained human labeling page
-  build_demo.py       # rebuild the static public demo under docs/
+  build_demo.py       # rebuild the static report artifacts under docs/
 ci/
   baseline/           # stored CI baselines for the 10-task stratified gates
   README.md
-docs/                 # static public demo (GitHub Pages ready)
+docs/                 # archived static report artifacts
 .github/
   workflows/
     eval-gate.yml     # tests + deterministic gate + live Natural Plan gate
