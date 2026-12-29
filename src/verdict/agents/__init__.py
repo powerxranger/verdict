@@ -1,6 +1,5 @@
 """Built-in agents."""
 
-from verdict.agents.echo import EchoAgent
-from verdict.agents.llm import OpenAICompatibleAgent
+from verdict.agents.roamly import RoamlyAgent
 
-__all__ = ["EchoAgent", "OpenAICompatibleAgent"]
+__all__ = ["RoamlyAgent"]

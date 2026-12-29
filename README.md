@@ -1,64 +1,65 @@
 # Verdict
 
-A lightweight, local-first evaluation harness for LLM agents.
+An eval harness for LLM agents: connect an agent API, define a task suite, run it, inspect traces, metrics, and judge scores, then compare versions.
 
-[![Eval gate](https://github.com/powerxranger/verdict/actions/workflows/eval-gate.yml/badge.svg?branch=main)](https://github.com/powerxranger/verdict/actions/workflows/eval-gate.yml)
+[![CI](https://github.com/powerxranger/verdict/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/powerxranger/verdict/actions/workflows/ci.yml)
 [![Live workbench](https://img.shields.io/badge/Live_workbench-Visit-4F46E5?style=flat-square)](https://verdict-workbench.vercel.app)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Verdict turns agent behavior into repeatable, comparable eval runs. It is designed to stay small: tasks in, traces out, deterministic metrics first, and reports you can read without a dashboard.
+Verdict turns agent behavior into repeatable, comparable eval runs. It is designed to stay small: agents in, traces out, deterministic checks and an optional LLM judge, plus reports you can read without a heavy platform.
+
+**Roamly AI is the reference agent:** Verdict talks to Roamly over its HTTP/SSE API, runs its 43 held-out tasks plus 4 public showcase prompt tasks, and renders the traces, metrics, and judge rubric in a live workbench.
 
 ## Why
 
 Most agent evals are either a one-off script or a heavy platform. Verdict sits in between:
 
-- **Local-first:** JSONL and Markdown reports, no database required.
-- **Official metrics first:** Natural Plan uses the benchmark's constraint validator, not exact string matching.
-- **Benchmark-agnostic:** the same runner works for static benchmarks and multi-step agent traces.
-- **CI-friendly:** run a small suite on every pull request and a larger suite nightly.
+- **Agent-first:** add an HTTP/SSE agent API, define tasks, and evaluate it live.
+- **Trace-aware:** every run captures node steps, timings, tool calls, latency, tokens, and cost.
+- **Deterministic first:** structured checks score the trajectory and output; an LLM judge is optional where exact checks cannot work.
+- **UI + CLI:** use the workbench interactively, or run the same runner from the CLI and CI.
 
 ## Status
 
 - [x] Core schemas: `Task`, `Trace`, `MetricResult`, `RunResult`
-- [x] Suite runner with optional concurrency
-- [x] JSONL + Markdown reports
-- [x] Echo suite and agent for testing the harness
-- [x] Natural Plan adapter with official-style meeting and calendar metrics
-- [x] Calendar hard-constraint validity metric
-- [x] Repeated trials and pass^k
-- [x] `verdict compare` with metric and task-level regressions
-- [x] OpenAI-compatible baseline agent (OpenAI, DeepSeek, OpenRouter, Groq, etc.)
-- [x] Token-based cost estimation (latency, tokens, and USD per run)
-- [x] `--dry-run` mode for inspecting tasks without spending tokens
-- [x] Self-contained HTML reports (`report.html`, `compare.html`)
-- [x] Trajectory rendering: step timelines and tool calls in reports
-- [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and a 43-task deterministic suite
+- [x] Suite runner with optional concurrency and repeated trials / pass^k
+- [x] Deterministic metrics + custom suite scoring + optional LLM judge
+- [x] JSONL, Markdown, and self-contained HTML reports
+- [x] `verdict compare` with metric, split, and task-level regressions
+- [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and 43 held-out + 4 showcase tasks
 - [x] LLM-as-judge plan quality rubric + human calibration tooling (12-plan study; rubric v2 tightened for leniency)
-- [x] GitHub Action regression gate
-- [x] Roamly Eval Workbench: task browser, live single-task runs, trace/judge inspector, history, and run compare (React/Vite + FastAPI)
-- [ ] τ-bench retail adapter (pass^k, multi-turn, tool use)
+- [x] Roamly Eval Workbench: task browser, custom tasks, live runs, trace/judge inspector, history, and compare (React/Vite + FastAPI)
+- [x] GitHub Actions CI (backend tests + workbench frontend build)
+- [ ] Generic "connect your own agent" UI and declarative custom suites
+- [ ] Small second reference agent (recipe pipeline) proving adapter portability
 
 ## Quickstart
 
 ```bash
 cd verdict
 uv sync
-uv run python scripts/download_natural_plan.py
 ```
 
-Copy `.env.example` to `.env` and fill in one provider. DeepSeek is used automatically when `DEEPSEEK_API_KEY` is set.
+Copy `.env.example` to `.env` and fill in one provider. The judge uses `DEEPSEEK_API_KEY` automatically when set.
 
-Inspect the tasks without calling a model:
+Inspect the Roamly suite without calling an agent:
 
 ```bash
-uv run verdict run --suite natural_plan --subset meeting --limit 2 --dry-run
+uv run verdict run --suite roamly --smoke --dry-run
 ```
 
-Run a real eval:
+Run a single live task through the deployed Roamly API:
 
 ```bash
-uv run verdict run --suite natural_plan --subset meeting --limit 10
+uv run verdict run --suite roamly --task rome-weekend-3d
+```
+
+Run the Workbench locally:
+
+```bash
+uv run uvicorn verdict.workbench.app:app --host 127.0.0.1 --port 8000
+cd workbench/frontend && npm install && npm run dev
 ```
 
 Reports are written to `runs/results.jsonl`, `runs/report.md`, and
@@ -158,65 +159,14 @@ cd workbench/frontend && npm install && npm run dev
 Deploy target: FastAPI on Render (root `render.yaml`) + React/Vite on Vercel
 (root directory `workbench/frontend`). See [`workbench/README.md`](workbench/README.md).
 
-## CI gate
+## CI
 
-The workflow at `.github/workflows/eval-gate.yml` runs on every pull request and
-push to `main`:
+The workflow at `.github/workflows/ci.yml` runs on every pull request and push to `main`:
 
 1. `uv run pytest -q`
-2. Deterministic echo suite + `verdict compare --fail-on-regression`
-3. Live Natural Plan gate: 10 stratified meeting tasks and 10 stratified
-   calendar tasks, compared against the stored baselines in `ci/baseline/`,
-   failing the job on any regression
-4. Uploads results and HTML reports as the `verdict-reports` artifact
+2. Workbench frontend `npm ci && npm run build`
 
-Add a `DEEPSEEK_API_KEY` (or `OPENAI_API_KEY` / `VERDICT_LLM_API_KEY`) repository
-secret to enable the live gate. Without a key, or on pull requests from forks,
-the live gate is skipped with a notice while tests and the deterministic gate
-still run. See [`ci/README.md`](ci/README.md) for baseline refresh steps.
-
-## Natural Plan
-
-[Natural Plan](https://github.com/google-deepmind/natural-plan) is a planning benchmark from Google DeepMind with trip planning, meeting planning, and calendar scheduling tasks. Verdict uses **meeting planning** and **calendar scheduling** so the public benchmark stays non-travel.
-
-The adapter reads the official JSON files directly:
-
-```text
-data/natural_plan/meeting_planning.json
-data/natural_plan/calendar_scheduling.json
-```
-
-### Metrics
-
-Verdict adapts the official evaluation logic:
-
-- **Meeting planning:** parse the proposed schedule, count valid meetings, and compare that count with the golden plan's valid-meeting count. A different valid schedule can earn the same score.
-- **Calendar scheduling:** parse the proposed day and time range, then compare it with the golden solution.
-
-Verdict also adds a `calendar_constraints_valid` metric that checks hard
-scheduling constraints independently of the golden answer:
-
-- day is one of the allowed days
-- start and end fall inside the work window
-- duration matches the request
-- the slot does not overlap any participant's busy interval
-
-This separates "different from the golden answer" from "actually invalid."
-
-### Repeated trials and pass^k
-
-Use `--trials N` to repeat each task. The report then includes:
-
-- **Pass^k:** the fraction of tasks where all k trials passed
-- **Consistency by task:** per-task pass rates across trials
-
-```bash
-uv run verdict run --suite natural_plan --subset calendar --limit 5 --trials 3 --concurrency 2
-```
-
-### Prompting
-
-The default is `prompt_5shot`, matching the benchmark's few-shot setting. Use `--prompt-field prompt_0shot` for a cheaper baseline.
+No live LLM key or external benchmark data is required in CI.
 
 ## Roamly AI (own agent)
 
@@ -408,9 +358,9 @@ uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/
   production, so free-plan restarts keep it warm; `GET /health` reports the
   active cache backend and unexpired entry count.
 - **Combined essentials search:** one Tavily search covers practical info plus
-  emergency numbers for a new destination; a dedicated emergency search runs
-  only if the combined result has no emergency signal. The same destination
-  research is reused across eval reruns via the search cache.
+  emergency numbers for a new destination; the broad and dedicated emergency
+  searches run in parallel and contacts are grounded against the live text. The
+  same destination research is reused across eval reruns via the search cache.
 - **Off-peak DeepSeek:** off-peak is half price. Peak is 01:00-04:00 and
   06:00-10:00 UTC on weekdays, so schedule big eval runs outside those windows
   (or on weekends).
@@ -419,8 +369,8 @@ uv run verdict judge --input runs/roamly-17-release/results.jsonl --output runs/
   `trace.metadata["usage"]` and estimates `cost_usd`, so Roamly runs now show
   real cost columns. A typical new-destination plan is roughly 30-36k prompt +
   4k completion tokens (~$0.012 at peak deepseek-flash rates, half off-peak).
-- **CI:** the Eval gate skips docs-only changes via `paths-ignore`, and its live
-  gates use the stored 10-task baselines.
+- **CI:** the workflow runs backend tests plus the workbench frontend build and
+  skips docs-only changes via `paths-ignore`.
 
 ## Core concepts
 
@@ -431,9 +381,9 @@ Task ──> Agent ──> Trace ──> Suite.score() ──> MetricResult ─�
 - **Task:** an input plus expected behavior and metadata.
 - **Agent:** anything that turns a task into a trace.
 - **Trace:** the agent's output plus optional steps, tool calls, latency, and cost.
-  The baseline LLM agent records prompt/completion tokens (including DeepSeek
-  cache-hit tokens) and estimates `cost_usd` from provider list prices. Override
-  rates with `VERDICT_INPUT_PRICE_PER_MTOK`, `VERDICT_OUTPUT_PRICE_PER_MTOK`, and
+  The Roamly adapter records token usage (including DeepSeek cache-hit tokens)
+  and estimates `cost_usd` from provider list prices. Override rates with
+  `VERDICT_INPUT_PRICE_PER_MTOK`, `VERDICT_OUTPUT_PRICE_PER_MTOK`, and
   `VERDICT_CACHE_HIT_PRICE_PER_MTOK` when prices change.
 - **Suite:** loads tasks and scores traces.
 - **MetricResult:** a named pass/fail or score with an explanation.
@@ -454,66 +404,26 @@ src/verdict/
   judge.py            # LLM-as-judge rubric scoring for Roamly plans
   calibration.py      # human vs judge agreement statistics
   cli.py              # verdict run / report / compare / judge / calibrate
+  splits.py            # held-out vs showcase split helpers
+  workbench/
+    app.py             # FastAPI backend for the workbench
   agents/
-    echo.py           # deterministic test agent
-    llm.py            # OpenAI-compatible baseline agent
-    roamly.py         # Roamly AI HTTP + streaming agent adapter
+    roamly.py          # Roamly AI HTTP + SSE agent adapter
   suites/
-    echo.py           # deterministic smoke suite
-    natural_plan.py   # official dataset adapter
-    roamly.py         # Roamly AI deterministic checks
-  benchmarks/
-    natural_plan.py   # official-style validators
+    roamly.py          # Roamly AI deterministic checks
 data/roamly/
-  tasks.json          # Roamly eval tasks
+  tasks.json           # 43 held-out + 4 showcase Roamly tasks
   human_labels.example.json
 scripts/
-  download_natural_plan.py
-  make_label_sheet.py # self-contained human labeling page
-  build_demo.py       # rebuild the static report artifacts under docs/
-ci/
-  baseline/           # stored CI baselines for the 10-task stratified gates
-  README.md
-docs/                 # archived static report artifacts
-.github/
-  workflows/
-    eval-gate.yml     # tests + deterministic gate + live Natural Plan gate
+  make_label_sheet.py  # self-contained human labeling page
+  build_demo.py        # rebuild archived report artifacts under docs/
+workbench/
+  frontend/            # React + Vite Workbench UI
+docs/                  # archived static report artifacts
+.github/workflows/
+  ci.yml               # backend tests + workbench frontend build
 tests/
 ```
-
-## Sample baseline
-
-A baseline with `deepseek-chat` on 2026-12-13. This is one model and one run;
-treat it as a starting point, not a benchmark claim.
-
-| Run | Tasks | Metric | Result |
-|---|---:|---|---:|
-| Meeting, stratified | 100 | meeting accuracy | 52.0% (95% CI 42-62%) |
-| Meeting, stratified | 100 | meeting recall | 71.8% |
-| Meeting, stratified | 100 | mean missed meetings | 1.8 |
-| Calendar, stratified | 10 | calendar accuracy | 40.0% |
-| Calendar, stratified | 10 | hard constraints valid | 50.0% |
-| Meeting, 3 trials | 5 | pass^3 | 80.0% |
-| Calendar, 3 trials | 5 | pass^3 | 40.0% |
-
-Meeting accuracy by number of people (10 tasks per group):
-
-| People | Pass rate |
-|---:|---:|
-| 1 | 100% |
-| 2 | 90% |
-| 3 | 80% |
-| 4 | 90% |
-| 5 | 50% |
-| 6 | 60% |
-| 7 | 30% |
-| 8 | 20% |
-| 9 | 0% |
-| 10 | 0% |
-
-The decline is gradual, not a single cliff. The model usually still produces a
-valid partial schedule: average recall is 71.8%, so the binary score hides real
-progress. Use `meeting_recall` and `meeting_gap` to see partial credit.
 
 ### Roamly AI baseline
 
@@ -729,21 +639,14 @@ cap). Full report:
 
 ## Roadmap
 
-1. ~~Natural Plan adapter + baseline LLM agent + official-style report.~~
+1. ~~Roamly AI adapter + deterministic 43-task held-out suite + showcase split.~~
 2. ~~`verdict compare` with regression exit codes.~~
 3. ~~Self-contained HTML report.~~
-4. ~~GitHub Action regression gate.~~
-5. ~~Trajectory rendering + Roamly AI adapter + deterministic suite.~~
-6. ~~LLM-as-judge rubric + calibration tooling.~~ 12-plan human calibration study and rubric v2 tightening done. Next: a larger held-out label set and a second reviewer.
-7. τ-bench retail adapter + multi-turn tool-use traces.
-8. Minimal read-only dashboard.
+4. ~~Trajectory rendering + LLM-as-judge rubric + calibration tooling.~~
+5. ~~Roamly Eval Workbench (live runs, trace/judge inspector, history, compare).~~
+6. Generic "connect your agent API" UI + declarative custom suites.
+7. Small recipe-agent reference project proving adapter portability.
 
 ## License
 
 Verdict is released under the [MIT License](LICENSE).
-
-The Natural Plan benchmark data used by the `natural_plan` suite — including the
-test fixtures under `tests/fixtures/` and the stored CI baselines under
-`ci/baseline/` — is licensed CC-BY 4.0 by Google DeepMind. See
-[google-deepmind/natural-plan](https://github.com/google-deepmind/natural-plan)
-for details.
