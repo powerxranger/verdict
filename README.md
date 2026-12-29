@@ -29,9 +29,10 @@ Most agent evals are either a one-off script or a heavy platform. Verdict sits i
 - [x] `verdict compare` with metric, split, and task-level regressions
 - [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and 43 held-out + 4 showcase tasks
 - [x] LLM-as-judge plan quality rubric + human calibration tooling (12-plan study; rubric v2 tightened for leniency)
-- [x] Roamly Eval Workbench: task browser, custom tasks, live runs, trace/judge inspector, history, and compare (React/Vite + FastAPI)
+- [x] Eval Workbench: agent connections, task browser, custom tasks, live runs, trace/judge inspector, history, and compare (React/Vite + FastAPI)
+- [x] Generic HTTP agent adapter: JSON endpoint contract, server-held API keys, connection test, SSRF guard, declarative checks (must mention/not mention, regex, fields)
 - [x] GitHub Actions CI (backend tests + workbench frontend build)
-- [ ] Generic "connect your own agent" UI and declarative custom suites
+- [ ] Declarative custom-checks editor and suite management in the Workbench UI
 - [ ] Small second reference agent (recipe pipeline) proving adapter portability
 
 ## Quickstart
@@ -141,15 +142,33 @@ Rebuild it from the recorded runs in `runs/`:
 uv run python scripts/build_demo.py
 ```
 
-## Roamly Eval Workbench
+## Connect your own agent
+
+Any HTTP agent can be evaluated by exposing a JSON endpoint:
+
+```http
+POST <endpoint URL>
+{"task_id": "...", "input": {...}, "expected": {...}, "metadata": {...}}
+```
+
+and returning `{"output": ..., "steps"?: [...], "tool_calls"?: [...], "latency_ms"?: ..., "cost_usd"?: ..., "metadata"?: {...}}`.
+`verdict.agents.http.HttpAgent` sends the request, and `verdict.suites.generic.GenericSuite`
+scores the result with declarative checks from the task's `expected` block
+(`must_mention`, `must_not_mention`, `regex`, `fields`) plus a baseline
+`output_present` check. See [`workbench/README.md`](workbench/README.md) for the
+full contract and the Agents tab in the Workbench for adding agents, storing
+API keys server-side, testing the connection, and running tasks against them.
+
+## Eval Workbench
 
 Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.onrender.com)
 
-[`workbench/`](workbench/README.md) contains a small interactive workbench on
-top of the Roamly suite: browse tasks, add custom tasks, run one task live,
-inspect trace/metrics/judge output, and compare saved runs. It is a React/Vite
-frontend plus a thin FastAPI wrapper (`verdict.workbench.app`) around the same
-Verdict runner; API keys stay on the server.
+[`workbench/`](workbench/README.md) contains the interactive workbench:
+connect agents, browse tasks, add custom tasks, run one task live, inspect
+trace/metrics/judge output, and compare saved runs. It is a React/Vite frontend
+plus a thin FastAPI wrapper (`verdict.workbench.app`) around the same Verdict
+runner. Roamly is the built-in reference agent; custom HTTP agents use
+server-held keys, a connection test, and an SSRF guard.
 
 ```bash
 uv run uvicorn verdict.workbench.app:app --host 127.0.0.1 --port 8000

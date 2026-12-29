@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError, workbenchApi } from './api';
 import type {
+  AgentInfo,
   ConfigResponse,
   RunListItem,
   RunRecord,
   TasksResponse,
   WorkbenchTask,
 } from './types';
+import { AgentsPanel } from './components/AgentsPanel';
 import { CompareView } from './components/CompareView';
 import { RunDetail } from './components/RunDetail';
 import { formatDate, formatMs, formatScore } from './format';
 
-type MainTab = 'run' | 'history' | 'compare';
+type MainTab = 'run' | 'history' | 'compare' | 'agents';
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -40,6 +42,15 @@ function ExpectedChips({ task }: { task: WorkbenchTask }) {
   }
   if (Array.isArray(expected.must_mention) && expected.must_mention.length) {
     chips.push(`mentions: ${expected.must_mention.join(', ')}`);
+  }
+  if (Array.isArray(expected.must_not_mention) && expected.must_not_mention.length) {
+    chips.push(`must not mention: ${expected.must_not_mention.join(', ')}`);
+  }
+  if (typeof expected.regex === 'string' && expected.regex.trim()) {
+    chips.push(`regex: ${expected.regex}`);
+  }
+  if (expected.fields && typeof expected.fields === 'object') {
+    chips.push(`fields: ${Object.keys(expected.fields as Record<string, unknown>).join(', ')}`);
   }
   if (Array.isArray(expected.turn_response_types)) {
     chips.push(`turns: ${expected.turn_response_types.join(' → ')}`);
@@ -135,7 +146,7 @@ function CustomTaskModal({
         <div className="modal-head">
           <div>
             <div className="eyebrow">Custom task</div>
-            <h2>Add a Roamly eval task</h2>
+            <h2>Add an eval task</h2>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
             ×
@@ -226,6 +237,8 @@ export default function App() {
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [tasks, setTasks] = useState<WorkbenchTask[]>([]);
   const [tiers, setTiers] = useState<Record<string, string[]>>({});
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState('roamly');
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -260,14 +273,23 @@ export default function App() {
     setRuns(data.runs);
   };
 
+  const refreshAgents = async () => {
+    const data = await workbenchApi.listAgents();
+    setAgents(data.agents);
+    setSelectedAgentId((current) =>
+      data.agents.some((agent) => agent.id === current) ? current : 'roamly'
+    );
+  };
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [configData, tasksData, runsData] = await Promise.all([
+        const [configData, tasksData, runsData, agentsData] = await Promise.all([
           workbenchApi.getConfig(),
           workbenchApi.listTasks(),
           workbenchApi.listRuns(),
+          workbenchApi.listAgents(),
         ]);
         if (cancelled) return;
         setConfig(configData);
@@ -275,6 +297,7 @@ export default function App() {
         setTasks(tasksData.tasks);
         setTiers(tasksData.tiers || {});
         setRuns(runsData.runs);
+        setAgents(agentsData.agents);
         const initial = pickDefaultTask(tasksData.tasks);
         setSelectedTaskId(initial?.id || '');
       } catch (err) {
@@ -317,6 +340,9 @@ export default function App() {
   }, [tasks, search, category]);
 
   const selectedTask = tasks.find((task) => task.id === selectedTaskId) || null;
+  const selectedAgent =
+    agents.find((agent) => agent.id === selectedAgentId) || agents[0] || null;
+  const isRoamlyAgent = !selectedAgent || selectedAgent.adapter === 'roamly';
 
   const selectTask = (taskId: string) => {
     setSelectedTaskId(taskId);
@@ -328,7 +354,8 @@ export default function App() {
   const runSelectedTask = async () => {
     if (!selectedTask || running) return;
     const threshold = Number(judgeThreshold);
-    if (judgeEnabled && (!Number.isFinite(threshold) || threshold < 1 || threshold > 5)) {
+    const useJudge = judgeEnabled && Boolean(config?.judge_available) && isRoamlyAgent;
+    if (useJudge && (!Number.isFinite(threshold) || threshold < 1 || threshold > 5)) {
       setRunError('Judge threshold must be between 1.0 and 5.0.');
       return;
     }
@@ -337,8 +364,9 @@ export default function App() {
     try {
       const record = await workbenchApi.runTask({
         task_id: selectedTask.id,
-        judge: judgeEnabled && Boolean(config?.judge_available),
-        judge_threshold: judgeEnabled ? threshold : 3.5,
+        agent_id: selectedAgent?.id || 'roamly',
+        judge: useJudge,
+        judge_threshold: useJudge ? threshold : 3.5,
         label: runLabel.trim() || undefined,
       });
       setCurrentRun(record);
@@ -357,6 +385,9 @@ export default function App() {
     try {
       const record = await workbenchApi.getRun(runId);
       setCurrentRun(record);
+      if (record.agent_id && agents.some((agent) => agent.id === record.agent_id)) {
+        setSelectedAgentId(record.agent_id);
+      }
       if (tasks.some((task) => task.id === record.task_id)) {
         setSelectedTaskId(record.task_id);
       }
@@ -398,9 +429,10 @@ export default function App() {
       <header className="topbar">
         <div>
           <div className="eyebrow">Verdict eval harness</div>
-          <h1>Roamly Eval Workbench</h1>
+          <h1>Verdict Eval Workbench</h1>
           <p className="subtitle">
-            Browse tasks, run one live, inspect Verdict metrics and judge rationales, then compare iterations.
+            Connect an agent API, write eval tasks, run them live, inspect traces/metrics/judge scores, then
+            compare versions. Roamly AI is the built-in reference agent.
           </p>
         </div>
         <div className="topbar-status">
@@ -412,7 +444,9 @@ export default function App() {
               <span className="summary-chip">
                 {config.limits.runs_per_hour_per_ip} runs/hour · {config.limits.max_concurrent_runs} concurrent
               </span>
-              <span className="summary-chip source-chip">{config.roamly_base_url}</span>
+              <span className="summary-chip source-chip">
+                {selectedAgent?.base_url || config.roamly_base_url}
+              </span>
             </>
           )}
         </div>
@@ -531,6 +565,12 @@ export default function App() {
             >
               Compare
             </button>
+            <button
+              className={tab === 'agents' ? 'main-tab active' : 'main-tab'}
+              onClick={() => setTab('agents')}
+            >
+              Agents ({agents.length})
+            </button>
           </nav>
 
           {tab === 'run' && (
@@ -559,19 +599,36 @@ export default function App() {
                   <PromptBlock task={selectedTask} />
 
                   <div className="run-controls">
+                    <label className="inline-label">
+                      <span>agent</span>
+                      <select
+                        value={selectedAgent?.id || 'roamly'}
+                        onChange={(event) => setSelectedAgentId(event.target.value)}
+                      >
+                        {agents.map((agent) => (
+                          <option key={agent.id} value={agent.id}>
+                            {agent.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <label className="checkbox-label">
                       <input
                         type="checkbox"
-                        checked={judgeEnabled && Boolean(config?.judge_available)}
-                        disabled={!config?.judge_available}
+                        checked={isRoamlyAgent && judgeEnabled && Boolean(config?.judge_available)}
+                        disabled={!config?.judge_available || !isRoamlyAgent}
                         onChange={(event) => setJudgeEnabled(event.target.checked)}
                       />
                       <span>
                         LLM judge
-                        {config && !config.judge_available && ' (server key missing)'}
+                        {!isRoamlyAgent
+                          ? ' (Roamly plans only)'
+                          : config && !config.judge_available
+                            ? ' (server key missing)'
+                            : ''}
                       </span>
                     </label>
-                    {judgeEnabled && config?.judge_available && (
+                    {isRoamlyAgent && judgeEnabled && config?.judge_available && (
                       <label className="inline-label">
                         <span>threshold</span>
                         <input
@@ -601,7 +658,9 @@ export default function App() {
                   </div>
                   {config && (
                     <div className="muted small">
-                      Uses the server-configured Roamly backend ({config.roamly_base_url}) and server-held keys.
+                      {isRoamlyAgent
+                        ? `Runs against the built-in Roamly adapter (${selectedAgent?.base_url || config.roamly_base_url}) with deterministic checks + optional judge.`
+                        : `POSTs task JSON to ${selectedAgent?.base_url} and scores the response with declarative checks (output present, mentions, regex, fields).`}
                     </div>
                   )}
                 </section>
@@ -617,10 +676,11 @@ export default function App() {
                 <div className="panel running-panel">
                   <div className="spinner" />
                   <div>
-                    <strong>Running {selectedTask?.id} live…</strong>
+                    <strong>Running {selectedTask?.id} with {selectedAgent?.name || 'Roamly AI'}…</strong>
                     <p className="muted small">
-                      Roamly is planning and {judgeEnabled ? 'the judge is scoring the plan' : 'deterministic checks will run'}.
-                      This can take 30–90 seconds.
+                      {isRoamlyAgent
+                        ? `Roamly is planning and ${judgeEnabled ? 'the judge is scoring the plan' : 'deterministic checks will run'}. This can take 30–90 seconds.`
+                        : 'The agent is responding and declarative checks will run when it returns.'}
                     </p>
                   </div>
                 </div>
@@ -667,6 +727,7 @@ export default function App() {
                           </span>
                           <strong>{run.label}</strong>
                           <span className="chip">{run.task_id}</span>
+                          <span className="chip">{run.agent_name || run.agent_id || 'roamly'}</span>
                         </div>
                         <div className="meta-line">
                           <span>{formatDate(run.created_at)}</span>
@@ -687,6 +748,18 @@ export default function App() {
           )}
 
           {tab === 'compare' && <CompareView runs={runs} onInspect={(id) => void inspectRun(id)} />}
+
+          {tab === 'agents' && (
+            <AgentsPanel
+              agents={agents}
+              onAgentsChanged={refreshAgents}
+              onSelectAgent={(agentId) => {
+                setSelectedAgentId(agentId);
+                setTab('run');
+                setRunError('');
+              }}
+            />
+          )}
         </main>
       </div>
 

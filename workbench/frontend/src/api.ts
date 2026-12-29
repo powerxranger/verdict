@@ -1,6 +1,10 @@
 import type {
+  AgentInfo,
+  AgentTestResponse,
+  AgentsResponse,
   CompareResponse,
   ConfigResponse,
+  CreateAgentPayload,
   CreateTaskPayload,
   RunListItem,
   RunRecord,
@@ -63,11 +67,26 @@ export const workbenchApi = {
     request<{ success: boolean }>(`/api/tasks/${encodeURIComponent(taskId)}`, {
       method: 'DELETE',
     }),
+  listAgents: () => request<AgentsResponse>('/api/agents'),
+  createAgent: (payload: CreateAgentPayload) =>
+    request<{ agent: AgentInfo }>('/api/agents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteAgent: (agentId: string) =>
+    request<{ success: boolean }>(`/api/agents/${encodeURIComponent(agentId)}`, {
+      method: 'DELETE',
+    }),
+  testAgent: (agentId: string) =>
+    request<AgentTestResponse>(`/api/agents/${encodeURIComponent(agentId)}/test`, {
+      method: 'POST',
+    }),
   listRuns: () => request<{ runs: RunListItem[] }>('/api/runs'),
   getRun: (runId: string) =>
     request<RunRecord>(`/api/runs/${encodeURIComponent(runId)}`),
   runTask: (payload: {
     task_id: string;
+    agent_id?: string;
     judge: boolean;
     judge_threshold?: number;
     label?: string;
