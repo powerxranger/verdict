@@ -8,8 +8,6 @@ services:
     envVars:
       - key: WORKBENCH_DATA_DIR
         value: /tmp/verdict-workbench
-      - key: ROAMLY_API_BASE_URL
-        value: https://roamly-backend-40vo.onrender.com
       - key: WORKBENCH_RUNS_PER_HOUR
         value: "12"
       - key: WORKBENCH_GLOBAL_RUNS_PER_HOUR

@@ -26,6 +26,10 @@ function splitCsv(value: string): string[] {
     .filter(Boolean);
 }
 
+function pickDefaultTask(tasks: WorkbenchTask[]): WorkbenchTask | undefined {
+  return tasks.find((task) => task.tier_tags.includes('smoke')) || tasks[0];
+}
+
 function ExpectedChips({ task }: { task: WorkbenchTask }) {
   const expected = task.expected || {};
   const chips: string[] = [];
@@ -247,8 +251,7 @@ export default function App() {
     setSelectedTaskId((current) => {
       if (nextSelectedId) return nextSelectedId;
       if (current && data.tasks.some((task) => task.id === current)) return current;
-      if (data.tasks.some((task) => task.id === 'paris-spring-5d')) return 'paris-spring-5d';
-      return data.tasks[0]?.id || '';
+      return pickDefaultTask(data.tasks)?.id || '';
     });
   };
 
@@ -272,8 +275,7 @@ export default function App() {
         setTasks(tasksData.tasks);
         setTiers(tasksData.tiers || {});
         setRuns(runsData.runs);
-        const initial =
-          tasksData.tasks.find((task) => task.id === 'paris-spring-5d') || tasksData.tasks[0];
+        const initial = pickDefaultTask(tasksData.tasks);
         setSelectedTaskId(initial?.id || '');
       } catch (err) {
         if (!cancelled) setLoadError(errorMessage(err));
@@ -373,7 +375,7 @@ export default function App() {
       await workbenchApi.deleteTask(task.id);
       const nextTasks = tasks.filter((item) => item.id !== task.id);
       if (selectedTaskId === task.id) {
-        const fallback = nextTasks.find((item) => item.id === 'paris-spring-5d') || nextTasks[0];
+        const fallback = pickDefaultTask(nextTasks);
         setSelectedTaskId(fallback?.id || '');
       }
       await loadTasks();

@@ -251,14 +251,24 @@ def test_run_rate_limit_per_ip(tmp_path: Path, monkeypatch) -> None:
         json={"task_id": "rome-weekend-3d", "judge": False},
     )
     assert second.status_code == 429
-    assert "Hourly run limit" in second.json()["detail"]
+    assert "Run limit reached" in second.json()["detail"]
 
 
 def test_config_reports_limits_and_judge_availability(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    monkeypatch.setenv("WORKBENCH_MAX_CUSTOM_TASKS", "7")
+    monkeypatch.setenv("WORKBENCH_MAX_TASK_CHARS", "500")
     client = _client(tmp_path, monkeypatch, per_ip=7, global_limit=19)
     payload = client.get("/api/config").json()
     assert payload["suite"] == "roamly"
     assert payload["judge_available"] is True
     assert payload["limits"]["runs_per_hour_per_ip"] == 7
     assert payload["limits"]["runs_per_hour_global"] == 19
+    assert payload["limits"]["max_custom_tasks"] == 7
+
+    too_long = client.post(
+        "/api/tasks",
+        json={"id": "too-long", "message": "x" * 501},
+    )
+    assert too_long.status_code == 400
+    assert "max 500 characters" in too_long.json()["detail"]
