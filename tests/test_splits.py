@@ -15,7 +15,7 @@ from verdict.splits import split_breakdown, split_label
 def _run(
     task_id: str,
     *,
-    suite: str = "roamly",
+    suite: str = "suite-a",
     passed: bool = True,
     public_sample: bool = False,
 ) -> RunResult:
@@ -24,7 +24,7 @@ def _run(
         metadata["public_sample"] = True
     return RunResult(
         suite=suite,
-        agent="roamly",
+        agent="agent-a",
         task_id=task_id,
         trace=Trace(
             task_id=task_id,
@@ -38,7 +38,7 @@ def _run(
     )
 
 
-def test_split_label_and_breakdown_for_roamly() -> None:
+def test_split_label_and_breakdown() -> None:
     assert split_label({"public_sample": True}) == "showcase"
     assert split_label({}) == "held_out"
 
@@ -52,7 +52,7 @@ def test_split_label_and_breakdown_for_roamly() -> None:
     assert rows["showcase"] == {"split": "showcase", "runs": 1, "passed": 1, "pass_rate": 1.0}
 
 
-def test_split_breakdown_empty_for_non_roamly_without_public_metadata() -> None:
+def test_split_breakdown_empty_without_public_metadata() -> None:
     assert split_breakdown([_run("a", suite="custom")]) == []
     rows = split_breakdown(
         [_run("a", suite="custom", public_sample=True), _run("b", suite="custom")]

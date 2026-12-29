@@ -114,7 +114,6 @@ export function AgentsPanel({
                     <strong>{agent.name}</strong>
                     <span className="chip">{agent.adapter}</span>
                     <span className="chip">{agent.stream ? 'sse' : 'json'}</span>
-                    {agent.built_in && <span className="chip chip-showcase">built-in</span>}
                     {agent.has_auth && <span className="chip">auth configured</span>}
                   </div>
                   <div className="meta-line">

@@ -135,7 +135,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
             <section className="panel">
               <h3>Eval split</h3>
               <p className="muted small">
-                Held-out excludes the four Roamly landing-page showcase prompts.
+                Held-out excludes the public showcase prompts.
               </p>
               <div className="table-wrap">
                 <table className="data-table">

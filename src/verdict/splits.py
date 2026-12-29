@@ -1,8 +1,8 @@
 """Held-out vs public-sample split helpers.
 
-Some suites (currently Roamly) showcase a few tasks on the product landing
-page. Those tasks are marked ``metadata.public_sample = true`` so reports and
-comparisons can show the held-out headline separately from showcase prompts.
+Suites can showcase a few sample tasks publicly. Those tasks are marked
+``metadata.public_sample = true`` so reports and comparisons can show the
+held-out headline separately from showcase prompts.
 """
 
 from __future__ import annotations
@@ -34,13 +34,13 @@ def split_results(results: list[RunResult]) -> dict[str, list[RunResult]]:
 def split_breakdown(results: list[RunResult]) -> list[dict[str, Any]]:
     """Per-split run/pass stats, or [] when the split is not meaningful.
 
-    Returns rows for Roamly runs (even a single held-out task) and for any
-    result set that explicitly carries ``public_sample`` metadata.
+    Returns rows for any result set that explicitly carries
+    ``public_sample`` metadata.
     """
     if not results:
         return []
     has_split_metadata = any("public_sample" in (result.metadata or {}) for result in results)
-    if not has_split_metadata and results[0].suite != "roamly":
+    if not has_split_metadata:
         return []
 
     groups = split_results(results)
