@@ -94,6 +94,8 @@ export interface RunRecord {
   task_id: string;
   task_prompt: string;
   task_turns?: string[] | null;
+  agent_id?: string;
+  agent_name?: string;
   judge: boolean;
   judge_threshold: number;
   agent: string;
@@ -108,6 +110,8 @@ export interface RunListItem {
   created_at: string;
   task_id: string;
   task_prompt: string;
+  agent_id?: string;
+  agent_name?: string;
   judge: boolean;
   summary: RunSummary;
 }
@@ -184,4 +188,35 @@ export interface CreateTaskPayload {
   turns?: string[];
   expected?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
+}
+
+export interface AgentInfo {
+  id: string;
+  name: string;
+  adapter: string;
+  base_url: string;
+  auth_header: string;
+  auth_scheme: string;
+  built_in: boolean;
+  has_auth: boolean;
+}
+
+export interface AgentsResponse {
+  agents: AgentInfo[];
+}
+
+export interface CreateAgentPayload {
+  id?: string;
+  name: string;
+  base_url: string;
+  api_key?: string;
+  auth_header?: string;
+  auth_scheme?: string;
+}
+
+export interface AgentTestResponse {
+  success: boolean;
+  detail: string;
+  latency_ms?: number | null;
+  output?: unknown;
 }

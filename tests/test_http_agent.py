@@ -1,0 +1,213 @@
+"""Tests for the generic HTTP agent adapter and declarative suite."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from verdict.agents.http import HttpAgent, validate_agent_url
+from verdict.schemas import Task, Trace
+from verdict.suites.generic import GenericSuite
+
+
+def _task(expected: dict | None = None) -> Task:
+    return Task(
+        id="recipe-1",
+        input={"message": "Suggest a vegetarian dinner"},
+        expected=expected or {},
+        metadata={"category": "recipe"},
+    )
+
+
+def _transport(handler):
+    return httpx.MockTransport(handler)
+
+
+def test_http_agent_posts_task_and_parses_trace(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("Authorization")
+        seen["payload"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "output": {"answer": "Lentil curry with rice"},
+                "steps": [{"name": "plan", "status": "ok"}],
+                "tool_calls": [{"name": "search_recipes", "status": "ok"}],
+                "latency_ms": 42,
+                "cost_usd": 0.002,
+                "metadata": {"model": "test-model"},
+            },
+        )
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        api_key="secret-key",
+        transport=_transport(handler),
+    )
+    trace = asyncio.run(agent.run(_task({"must_mention": ["lentil"]})))
+
+    assert seen["url"] == "https://recipes.example.test/evaluate"
+    assert seen["auth"] == "Bearer secret-key"
+    assert seen["payload"]["task_id"] == "recipe-1"
+    assert seen["payload"]["input"]["message"] == "Suggest a vegetarian dinner"
+    assert trace.output == {"answer": "Lentil curry with rice"}
+    assert [step.name for step in trace.steps] == ["plan"]
+    assert [call.name for call in trace.tool_calls] == ["search_recipes"]
+    assert trace.latency_ms == 42
+    assert trace.cost_usd == 0.002
+    assert trace.metadata["model"] == "test-model"
+    assert trace.metadata["base_url"] == "https://recipes.example.test/evaluate"
+
+
+def test_http_agent_supports_custom_auth_header(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["key"] = request.headers.get("X-Api-Key")
+        return httpx.Response(200, json={"output": "ok"})
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        api_key="abc123",
+        auth_header="X-Api-Key",
+        auth_scheme="",
+        transport=_transport(handler),
+    )
+    trace = asyncio.run(agent.run(_task()))
+
+    assert seen["key"] == "abc123"
+    assert trace.output == "ok"
+
+
+def test_http_agent_records_error_trace_on_failure(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"detail": "boom"})
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        transport=_transport(handler),
+    )
+    trace = asyncio.run(agent.run(_task()))
+
+    assert trace.output is None
+    assert trace.steps[0].status == "error"
+    assert trace.steps[0].name == "agent_request"
+    assert "error" in trace.metadata
+
+
+def test_http_agent_rejects_missing_output_field(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"answer": "no output key"})
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        transport=_transport(handler),
+    )
+    trace = asyncio.run(agent.run(_task()))
+
+    assert trace.output is None
+    assert "output" in trace.metadata["error"]
+
+
+def test_validate_agent_url_rejects_bad_schemes_and_credentials() -> None:
+    with pytest.raises(ValueError):
+        validate_agent_url("ftp://example.com")
+    with pytest.raises(ValueError):
+        validate_agent_url("https://user:pass@example.com")
+    with pytest.raises(ValueError):
+        validate_agent_url("")
+
+
+def test_validate_agent_url_blocks_private_targets(monkeypatch) -> None:
+    monkeypatch.delenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", raising=False)
+    with pytest.raises(ValueError, match="private/reserved"):
+        validate_agent_url("http://127.0.0.1:8000/run", resolve=True)
+
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    assert validate_agent_url("http://127.0.0.1:8000/run", resolve=True) == (
+        "http://127.0.0.1:8000/run"
+    )
+
+
+def test_generic_suite_checks_declarative_expectations() -> None:
+    task = _task(
+        {
+            "must_mention": ["lentil", "vegetarian"],
+            "must_not_mention": ["beef"],
+            "regex": r"\b20 minutes\b",
+            "fields": {"meta.servings": 2},
+        }
+    )
+    trace = Trace(
+        task_id=task.id,
+        input=task.input,
+        output={
+            "answer": "A vegetarian lentil curry ready in 20 minutes.",
+            "meta": {"servings": 2},
+        },
+        expected=task.expected,
+    )
+    metrics = {item.name: item for item in GenericSuite(task).score(task, trace)}
+
+    assert set(metrics) == {
+        "output_present",
+        "key_points_covered",
+        "forbidden_terms_absent",
+        "regex_matched",
+        "fields_match",
+    }
+    assert all(item.passed for item in metrics.values())
+    assert metrics["key_points_covered"].score == 1.0
+
+
+def test_generic_suite_reports_failures_and_partial_credit() -> None:
+    task = _task(
+        {
+            "must_mention": ["lentil", "ginger"],
+            "must_not_mention": ["beef"],
+            "regex": r"\d+ minutes",
+            "fields": {"meta.servings": 4, "meta.dish": "curry"},
+        }
+    )
+    trace = Trace(
+        task_id=task.id,
+        input=task.input,
+        output={"answer": "A beef stew.", "meta": {"servings": 2, "dish": "curry"}},
+        expected=task.expected,
+    )
+    metrics = {item.name: item for item in GenericSuite(task).score(task, trace)}
+
+    assert metrics["output_present"].passed is True
+    assert metrics["key_points_covered"].passed is False
+    assert metrics["key_points_covered"].score == 0.0
+    assert metrics["forbidden_terms_absent"].passed is False
+    assert metrics["regex_matched"].passed is False
+    assert metrics["fields_match"].passed is False
+    assert metrics["fields_match"].score == 0.5
+
+
+def test_generic_suite_requires_output_without_agent_error() -> None:
+    task = _task()
+    failed_trace = Trace(
+        task_id=task.id,
+        input=task.input,
+        output=None,
+        expected=task.expected,
+        metadata={"error": "ConnectError: boom"},
+    )
+    metrics = GenericSuite(task).score(task, failed_trace)
+    assert [item.name for item in metrics] == ["output_present"]
+    assert metrics[0].passed is False
+    assert "boom" in (metrics[0].detail or "")

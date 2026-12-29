@@ -283,3 +283,161 @@ def test_config_reports_limits_and_judge_availability(tmp_path: Path, monkeypatc
     )
     assert too_long.status_code == 400
     assert "max 500 characters" in too_long.json()["detail"]
+
+
+def test_agent_crud_hides_secrets_and_cannot_delete_roamly(tmp_path: Path, monkeypatch) -> None:
+    client = _client(tmp_path, monkeypatch)
+    listed = client.get("/api/agents")
+    assert listed.status_code == 200
+    agents = listed.json()["agents"]
+    assert agents[0]["id"] == "roamly"
+    assert agents[0]["built_in"] is True
+    assert "api_key" not in agents[0]
+
+    invalid = client.post("/api/agents", json={"name": "Bad", "base_url": "ftp://nope"})
+    assert invalid.status_code == 400
+
+    created = client.post(
+        "/api/agents",
+        json={
+            "id": "Recipe Agent",
+            "name": "Recipe Agent",
+            "base_url": "https://recipes.example.test/evaluate",
+            "api_key": "super-secret",
+            "auth_header": "X-Api-Key",
+            "auth_scheme": "",
+        },
+    )
+    assert created.status_code == 201
+    agent = created.json()["agent"]
+    assert agent["id"] == "recipe-agent"
+    assert agent["has_auth"] is True
+    assert "api_key" not in agent
+    assert "super-secret" not in created.text
+
+    # Secret is persisted server-side, browser never receives it.
+    stored = json.loads((tmp_path / "agents.json").read_text(encoding="utf-8"))
+    assert stored[0]["api_key"] == "super-secret"
+
+    duplicate = client.post(
+        "/api/agents",
+        json={"id": "recipe-agent", "name": "Again", "base_url": "https://recipes.example.test"},
+    )
+    assert duplicate.status_code == 409
+
+    assert client.delete("/api/agents/roamly").status_code == 404
+    assert client.delete("/api/agents/recipe-agent").status_code == 200
+    assert [item["id"] for item in client.get("/api/agents").json()["agents"]] == ["roamly"]
+
+
+def test_agent_connection_test_uses_http_agent(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    calls: list[dict] = []
+
+    class _FakeHttpAgent:
+        def __init__(self, base_url: str, **kwargs) -> None:
+            calls.append({"base_url": base_url, **kwargs})
+
+        async def aclose(self) -> None:
+            return None
+
+        async def run(self, task) -> Trace:
+            return Trace(
+                task_id=task.id,
+                input=task.input,
+                output={"answer": "pong"},
+                expected=task.expected,
+                latency_ms=12,
+            )
+
+    monkeypatch.setattr("verdict.workbench.app.HttpAgent", _FakeHttpAgent)
+    client = _client(tmp_path, monkeypatch)
+    client.post(
+        "/api/agents",
+        json={
+            "id": "recipe-agent",
+            "name": "Recipe Agent",
+            "base_url": "https://recipes.example.test/evaluate",
+            "api_key": "super-secret",
+        },
+    )
+    tested = client.post("/api/agents/recipe-agent/test")
+    assert tested.status_code == 200
+    payload = tested.json()
+    assert payload["success"] is True
+    assert payload["output"] == {"answer": "pong"}
+    assert calls[0]["base_url"] == "https://recipes.example.test/evaluate"
+    assert calls[0]["api_key"] == "super-secret"
+
+    builtin = client.post("/api/agents/roamly/test")
+    assert builtin.status_code == 200
+
+    assert client.post("/api/agents/missing/test").status_code == 404
+
+
+def test_run_with_custom_http_agent_uses_generic_suite(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    seen: list[dict] = []
+
+    class _FakeHttpAgent:
+        name = "http"
+
+        def __init__(self, base_url: str, **kwargs) -> None:
+            seen.append({"base_url": base_url, **kwargs})
+
+        async def aclose(self) -> None:
+            return None
+
+        async def run(self, task) -> Trace:
+            return Trace(
+                task_id=task.id,
+                input=task.input,
+                output={"answer": "A vegetarian lentil curry.", "meta": {"servings": 2}},
+                expected=task.expected,
+                latency_ms=25,
+                metadata={"base_url": "https://recipes.example.test/evaluate"},
+            )
+
+    monkeypatch.setattr("verdict.workbench.app.HttpAgent", _FakeHttpAgent)
+    client = _client(tmp_path, monkeypatch)
+    client.post(
+        "/api/agents",
+        json={
+            "id": "recipe-agent",
+            "name": "Recipe Agent",
+            "base_url": "https://recipes.example.test/evaluate",
+        },
+    )
+    client.post(
+        "/api/tasks",
+        json={
+            "id": "recipe-task",
+            "message": "Suggest a vegetarian dinner.",
+            "expected": {
+                "must_mention": ["lentil", "vegetarian"],
+                "must_not_mention": ["beef"],
+                "fields": {"meta.servings": 2},
+            },
+        },
+    )
+
+    ran = client.post(
+        "/api/runs",
+        json={"task_id": "recipe-task", "agent_id": "recipe-agent", "judge": True},
+    )
+    assert ran.status_code == 200
+    record = ran.json()
+    assert record["agent_id"] == "recipe-agent"
+    assert record["agent_name"] == "Recipe Agent"
+    assert record["judge"] is False
+    assert record["suite"] == "custom"
+    assert record["summary"]["passed"] is True
+    metric_names = {item["name"] for item in record["result"]["metrics"]}
+    assert {"output_present", "key_points_covered", "forbidden_terms_absent", "fields_match"} <= metric_names
+    assert seen[0]["base_url"] == "https://recipes.example.test/evaluate"
+
+    unknown = client.post(
+        "/api/runs",
+        json={"task_id": "recipe-task", "agent_id": "missing-agent", "judge": False},
+    )
+    assert unknown.status_code == 404
