@@ -10,8 +10,6 @@ from typing import Callable, Optional
 import typer
 from dotenv import load_dotenv
 
-from verdict.agents.echo import EchoAgent
-from verdict.agents.llm import OpenAICompatibleAgent
 from verdict.agents.roamly import RoamlyAgent
 from verdict.calibration import (
     build_calibration,
@@ -25,8 +23,6 @@ from verdict.metrics import result_passed
 from verdict.report import write_jsonl, write_markdown
 from verdict.runner import run_suite
 from verdict.schemas import RunResult, Suite
-from verdict.suites.echo import EchoSuite
-from verdict.suites.natural_plan import NaturalPlanSuite
 from verdict.suites.roamly import RoamlySuite
 
 app = typer.Typer(
@@ -42,28 +38,9 @@ def _main() -> None:
 
 @app.command()
 def run(
-    suite: str = typer.Option("echo", help="Suite to run: echo, natural_plan, or roamly."),
+    suite: str = typer.Option("roamly", help="Eval suite to run (currently: roamly)."),
     limit: Optional[int] = typer.Option(None, help="Maximum number of tasks to run."),
     output: Path = typer.Option(Path("runs"), help="Directory for JSONL and Markdown reports."),
-    data_dir: Optional[Path] = typer.Option(
-        None,
-        help="Dataset directory for benchmark suites.",
-    ),
-    subset: str = typer.Option(
-        "meeting",
-        help="Natural Plan subset: meeting or calendar.",
-    ),
-    prompt_field: str = typer.Option(
-        "prompt_5shot",
-        help="Natural Plan prompt field: prompt_0shot or prompt_5shot.",
-    ),
-    stratify: bool = typer.Option(
-        False,
-        help="Sample evenly across num_people/num_days groups.",
-    ),
-    model: Optional[str] = typer.Option(None, help="Override the LLM model."),
-    max_tokens: int = typer.Option(1024, help="Maximum output tokens per task."),
-    temperature: float = typer.Option(0.0, help="Sampling temperature."),
     concurrency: int = typer.Option(1, help="Maximum number of tasks to run concurrently."),
     trials: int = typer.Option(1, help="Repeat each task N times for pass^k."),
     roamly_url: Optional[str] = typer.Option(
@@ -125,55 +102,31 @@ def run(
             )
         selected_task_ids = collected_ids or None
 
-    if suite != "roamly" and (
-        selected_task_ids or only_failed is not None or smoke
-    ):
-        raise typer.BadParameter(
-            "--task, --only-failed, and --smoke are only supported by the roamly suite."
-        )
-
-    agent_factory: Callable[[], object]
-
-    if suite == "echo":
-        suite_obj = EchoSuite()
-        agent_factory = EchoAgent
-    elif suite == "natural_plan":
-        suite_obj = NaturalPlanSuite(
-            data_dir=data_dir,
-            subset=subset,
-            prompt_field=prompt_field,
-            stratify=stratify,
-        )
-        agent_factory = lambda: OpenAICompatibleAgent(
-            model=model,
-            max_tokens=max_tokens,
-            temperature=temperature,
-        )
-    elif suite == "roamly":
-        failed_ids: set[str] | None = None
-        if only_failed is not None:
-            previous = load_results(only_failed)
-            failed_ids = {
-                result.task_id for result in previous if not result_passed(result)
-            }
-            if not failed_ids:
-                typer.echo(f"No failed tasks in {only_failed}; nothing to re-run.")
-                raise typer.Exit(code=0)
-        try:
-            suite_obj = RoamlySuite(
-                data_path=roamly_tasks,
-                task_ids=selected_task_ids,
-                only_failed_ids=failed_ids,
-                tier="smoke" if smoke else None,
-            )
-        except ValueError as exc:
-            raise typer.BadParameter(str(exc))
-        agent_factory = lambda: RoamlyAgent(
-            base_url=roamly_url,
-            timeout=roamly_timeout,
-        )
-    else:
+    if suite != "roamly":
         raise typer.BadParameter(f"Unknown suite: {suite}")
+
+    failed_ids: set[str] | None = None
+    if only_failed is not None:
+        previous = load_results(only_failed)
+        failed_ids = {
+            result.task_id for result in previous if not result_passed(result)
+        }
+        if not failed_ids:
+            typer.echo(f"No failed tasks in {only_failed}; nothing to re-run.")
+            raise typer.Exit(code=0)
+    try:
+        suite_obj = RoamlySuite(
+            data_path=roamly_tasks,
+            task_ids=selected_task_ids,
+            only_failed_ids=failed_ids,
+            tier="smoke" if smoke else None,
+        )
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc))
+    agent_factory: Callable[[], object] = lambda: RoamlyAgent(
+        base_url=roamly_url,
+        timeout=roamly_timeout,
+    )
 
     if dry_run:
         tasks = suite_obj.tasks(limit=limit)

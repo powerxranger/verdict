@@ -53,9 +53,9 @@ def test_split_label_and_breakdown_for_roamly() -> None:
 
 
 def test_split_breakdown_empty_for_non_roamly_without_public_metadata() -> None:
-    assert split_breakdown([_run("a", suite="natural_plan")]) == []
+    assert split_breakdown([_run("a", suite="custom")]) == []
     rows = split_breakdown(
-        [_run("a", suite="natural_plan", public_sample=True), _run("b", suite="natural_plan")]
+        [_run("a", suite="custom", public_sample=True), _run("b", suite="custom")]
     )
     assert {row["split"] for row in rows} == {"held_out", "showcase"}
 
@@ -109,7 +109,7 @@ def test_compare_reports_split_deltas(tmp_path: Path) -> None:
 
 
 def test_compare_without_split_metadata_has_no_split_rows() -> None:
-    baseline = [_run("a", suite="natural_plan")]
-    candidate = [_run("a", suite="natural_plan", passed=False)]
+    baseline = [_run("a", suite="custom")]
+    candidate = [_run("a", suite="custom", passed=False)]
     report = compare_runs(baseline, candidate)
     assert report.split_deltas == []

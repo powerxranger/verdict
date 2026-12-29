@@ -1,6 +1,5 @@
 """Built-in suites."""
 
-from verdict.suites.echo import EchoSuite
-from verdict.suites.natural_plan import NaturalPlanSuite
+from verdict.suites.roamly import RoamlySuite
 
-__all__ = ["EchoSuite", "NaturalPlanSuite"]
+__all__ = ["RoamlySuite"]

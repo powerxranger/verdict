@@ -645,7 +645,7 @@ def test_cli_roamly_smoke_task_and_only_failed_dry_run(tmp_path: Path) -> None:
 
     wrong_suite = runner.invoke(
         app,
-        ["run", "--suite", "echo", "--smoke", "--dry-run"],
+        ["run", "--suite", "unknown", "--dry-run"],
     )
     assert wrong_suite.exit_code != 0
 
