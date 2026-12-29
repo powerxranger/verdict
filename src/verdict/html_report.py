@@ -627,7 +627,7 @@ def _split_panel(rows: list[dict[str, Any]]) -> str | None:
         )
     return (
         '<section class="panel"><h2>Eval split</h2>'
-        '<p class="muted">Showcase prompts are the four tasks shown on Roamly\'s landing page; '
+        '<p class="muted">Showcase tasks are public sample prompts; '
         "the held-out split is the independent headline.</p>"
         '<div class="table-wrap"><table><thead><tr>'
         '<th>Split</th><th class="num">Runs</th><th class="num">Passed</th>'
@@ -1165,7 +1165,7 @@ def render_compare_html(
             )
         body.append(
             '<section class="panel"><h2>Eval split</h2>'
-            '<p class="muted">Held-out excludes the four Roamly landing-page showcase prompts.</p>'
+            '<p class="muted">Held-out excludes the public showcase prompts.</p>'
             '<div class="table-wrap"><table><thead><tr>'
             "<th>Split</th><th>Baseline pass</th><th>Candidate pass</th>"
             "<th>Delta pass</th></tr></thead><tbody>"

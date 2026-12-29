@@ -67,8 +67,7 @@ export function SuitesPanel({
   };
 
   const deleteSuite = async (suite: SuiteInfo) => {
-    if (!suite.imported) return;
-    if (!window.confirm(`Delete imported suite "${suite.name}" (${suite.task_count} tasks)?`)) return;
+    if (!window.confirm(`Delete suite "${suite.name}" (${suite.task_count} tasks)?`)) return;
     setError('');
     try {
       await workbenchApi.deleteSuite(suite.id);
@@ -98,7 +97,6 @@ export function SuitesPanel({
                   <strong>{suite.name}</strong>
                   <span className="chip">{suite.task_count} tasks</span>
                   {suite.has_judge && <span className="chip chip-showcase">judge rubric</span>}
-                  <span className="chip">{suite.built_in ? 'built-in' : 'imported'}</span>
                 </div>
                 <div className="meta-line">
                   <span>{suite.id}</span>
@@ -112,14 +110,12 @@ export function SuitesPanel({
                 >
                   View tasks
                 </button>
-                {suite.imported && (
-                  <button
-                    className="secondary-button compact danger"
-                    onClick={() => void deleteSuite(suite)}
-                  >
-                    Delete
-                  </button>
-                )}
+                <button
+                  className="secondary-button compact danger"
+                  onClick={() => void deleteSuite(suite)}
+                >
+                  Delete
+                </button>
               </div>
             </div>
           ))}

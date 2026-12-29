@@ -31,7 +31,7 @@ function splitCsv(value: string): string[] {
 }
 
 function taskRef(task: WorkbenchTask): string {
-  return task.ref || `${task.suite || 'roamly'}:${task.id}`;
+  return task.ref || `${task.suite || 'custom'}:${task.id}`;
 }
 
 function pickDefaultTask(tasks: WorkbenchTask[]): WorkbenchTask | undefined {
@@ -41,11 +41,6 @@ function pickDefaultTask(tasks: WorkbenchTask[]): WorkbenchTask | undefined {
 function ExpectedChips({ task }: { task: WorkbenchTask }) {
   const expected = task.expected || {};
   const chips: string[] = [];
-  if (expected.response_type) chips.push(`response: ${String(expected.response_type)}`);
-  if (expected.days) chips.push(`${String(expected.days)} days`);
-  if (Array.isArray(expected.destinations) && expected.destinations.length) {
-    chips.push(`destinations: ${expected.destinations.join(', ')}`);
-  }
   if (Array.isArray(expected.must_mention) && expected.must_mention.length) {
     chips.push(`mentions: ${expected.must_mention.join(', ')}`);
   }
@@ -58,8 +53,6 @@ function ExpectedChips({ task }: { task: WorkbenchTask }) {
   if (expected.fields && typeof expected.fields === 'object') {
     chips.push(`fields: ${Object.keys(expected.fields as Record<string, unknown>).join(', ')}`);
   }
-  if (Array.isArray(expected.turn_response_types)) {
-    chips.push(`turns: ${expected.turn_response_types.join(' → ')}`);
   if (Array.isArray(expected.checks) && expected.checks.length) {
     const types = Array.from(
       new Set(
@@ -74,7 +67,7 @@ function ExpectedChips({ task }: { task: WorkbenchTask }) {
     );
     chips.push(`${expected.checks.length} checks: ${types.join(', ')}`);
   }
-  }
+  if (!chips.length) chips.push('output present');
   return (
     <div className="meta-chips">
       {chips.map((chip) => (
@@ -103,6 +96,16 @@ function PromptBlock({ task }: { task: WorkbenchTask }) {
   return <div className="prompt-message">{task.message}</div>;
 }
 
+function parseFieldsJson(raw: string): Record<string, unknown> {
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+  const parsed = JSON.parse(trimmed);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Fields must be a JSON object.');
+  }
+  return parsed as Record<string, unknown>;
+}
+
 function CustomTaskModal({
   onClose,
   onCreated,
@@ -112,10 +115,10 @@ function CustomTaskModal({
 }) {
   const [taskId, setTaskId] = useState('');
   const [message, setMessage] = useState('');
-  const [responseType, setResponseType] = useState<'plan' | 'conversation'>('plan');
-  const [days, setDays] = useState('');
-  const [destinations, setDestinations] = useState('');
-  const [keyPoints, setKeyPoints] = useState('');
+  const [mentions, setMentions] = useState('');
+  const [forbidden, setForbidden] = useState('');
+  const [regex, setRegex] = useState('');
+  const [fieldsText, setFieldsText] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -123,24 +126,22 @@ function CustomTaskModal({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!message.trim()) {
-      setError('Enter a traveler message for the task.');
+      setError('Enter a prompt for the task.');
       return;
     }
-    const expected: Record<string, unknown> = { response_type: responseType };
-    if (responseType === 'plan') {
-      if (days.trim()) {
-        const parsed = Number(days);
-        if (!Number.isInteger(parsed) || parsed < 1) {
-          setError('Days must be a positive integer.');
-          return;
-        }
-        expected.days = parsed;
-      }
-      const destinationList = splitCsv(destinations);
-      if (destinationList.length) expected.destinations = destinationList;
+    const expected: Record<string, unknown> = {};
+    const mentionList = splitCsv(mentions);
+    if (mentionList.length) expected.must_mention = mentionList;
+    const forbiddenList = splitCsv(forbidden);
+    if (forbiddenList.length) expected.must_not_mention = forbiddenList;
+    if (regex.trim()) expected.regex = regex.trim();
+    try {
+      const fields = parseFieldsJson(fieldsText);
+      if (Object.keys(fields).length) expected.fields = fields;
+    } catch (err) {
+      setError(err instanceof Error ? `Invalid expected fields: ${err.message}` : 'Invalid expected fields JSON.');
+      return;
     }
-    const mentions = splitCsv(keyPoints);
-    if (mentions.length) expected.must_mention = mentions;
     const metadata = notes.trim() ? { notes: notes.trim() } : {};
 
     setSaving(true);
@@ -166,10 +167,10 @@ function CustomTaskModal({
         <div className="modal-head">
           <div>
             <div className="eyebrow">Custom task</div>
-            <h2>Add an eval task</h2>
+            <h2>Add a custom task</h2>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
-            ×
+            x
           </button>
         </div>
         <label>
@@ -177,58 +178,52 @@ function CustomTaskModal({
           <input
             value={taskId}
             onChange={(event) => setTaskId(event.target.value)}
-            placeholder="e.g. lisbon-food-4d (auto-generated if blank)"
+            placeholder="e.g. my-task-1 (auto-generated if blank)"
           />
         </label>
         <label>
-          <span>Traveler message</span>
+          <span>Prompt</span>
           <textarea
             rows={4}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            placeholder="Plan a 4-day trip from London to Lisbon in October with food markets and day trips."
+            placeholder="Describe the task you want the agent to perform."
             required
           />
         </label>
         <div className="form-grid">
           <label>
-            <span>Expected response</span>
-            <select
-              value={responseType}
-              onChange={(event) => setResponseType(event.target.value as 'plan' | 'conversation')}
-            >
-              <option value="plan">plan</option>
-              <option value="conversation">conversation</option>
-            </select>
-          </label>
-          {responseType === 'plan' && (
-            <label>
-              <span>Expected days</span>
-              <input
-                value={days}
-                onChange={(event) => setDays(event.target.value)}
-                inputMode="numeric"
-                placeholder="4"
-              />
-            </label>
-          )}
-        </div>
-        {responseType === 'plan' && (
-          <label>
-            <span>Expected destinations (comma-separated)</span>
+            <span>Must mention (comma-separated, optional)</span>
             <input
-              value={destinations}
-              onChange={(event) => setDestinations(event.target.value)}
-              placeholder="Lisbon, Sintra"
+              value={mentions}
+              onChange={(event) => setMentions(event.target.value)}
+              placeholder="keyword, phrase"
             />
           </label>
-        )}
+          <label>
+            <span>Must not mention (comma-separated, optional)</span>
+            <input
+              value={forbidden}
+              onChange={(event) => setForbidden(event.target.value)}
+              placeholder="forbidden term"
+            />
+          </label>
+        </div>
         <label>
-          <span>Expected key mentions (comma-separated, optional)</span>
+          <span>Output regex (optional, case-insensitive)</span>
           <input
-            value={keyPoints}
-            onChange={(event) => setKeyPoints(event.target.value)}
-            placeholder="Lisbon, market"
+            value={regex}
+            onChange={(event) => setRegex(event.target.value)}
+            placeholder="e.g. \\b20 minutes\\b"
+          />
+        </label>
+        <label>
+          <span>Expected output fields (JSON object, optional)</span>
+          <textarea
+            rows={2}
+            value={fieldsText}
+            onChange={(event) => setFieldsText(event.target.value)}
+            placeholder='{"meta.servings": 2, "status": "ok"}'
           />
         </label>
         <label>
@@ -245,7 +240,7 @@ function CustomTaskModal({
             Cancel
           </button>
           <button type="submit" className="primary-button" disabled={saving}>
-            {saving ? 'Saving…' : 'Add task'}
+            {saving ? 'Saving...' : 'Add task'}
           </button>
         </div>
       </form>
@@ -259,7 +254,7 @@ export default function App() {
   const [tiers, setTiers] = useState<Record<string, string[]>>({});
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [suites, setSuites] = useState<SuiteInfo[]>([]);
-  const [selectedAgentId, setSelectedAgentId] = useState('roamly');
+  const [selectedAgentId, setSelectedAgentId] = useState('');
   const [suiteFilter, setSuiteFilter] = useState('all');
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -301,7 +296,7 @@ export default function App() {
     const data: TasksResponse = await workbenchApi.listTasks();
     setTasks(data.tasks);
     if (data.suites) setSuites(data.suites);
-    const suiteTasks = data.tasks.filter((task) => (task.suite || 'roamly') === suiteId);
+    const suiteTasks = data.tasks.filter((task) => (task.suite || 'custom') === suiteId);
     const first = pickDefaultTask(suiteTasks);
     setSelectedTaskRef(first ? taskRef(first) : '');
     setCurrentRun(null);
@@ -315,9 +310,10 @@ export default function App() {
   const refreshAgents = async () => {
     const data = await workbenchApi.listAgents();
     setAgents(data.agents);
-    setSelectedAgentId((current) =>
-      data.agents.some((agent) => agent.id === current) ? current : 'roamly'
-    );
+    setSelectedAgentId((current) => {
+      if (data.agents.some((agent) => agent.id === current)) return current;
+      return data.agents[0]?.id || '';
+    });
   };
 
   useEffect(() => {
@@ -338,6 +334,8 @@ export default function App() {
         setSuites(tasksData.suites || []);
         setRuns(runsData.runs);
         setAgents(agentsData.agents);
+        const initialAgent = agentsData.agents[0]?.id || '';
+        setSelectedAgentId(initialAgent);
         const initial = pickDefaultTask(tasksData.tasks);
         setSelectedTaskRef(initial ? taskRef(initial) : '');
       } catch (err) {
@@ -365,7 +363,7 @@ export default function App() {
     return tasks.filter((task) => {
       if (suiteFilter === 'custom') {
         if (!task.custom) return false;
-      } else if (suiteFilter !== 'all' && (task.suite || 'roamly') !== suiteFilter) {
+      } else if (suiteFilter !== 'all' && (task.suite || 'custom') !== suiteFilter) {
         return false;
       }
       const taskCategory = String(task.metadata?.category || 'other');
@@ -386,13 +384,11 @@ export default function App() {
 
   const selectedTask = tasks.find((task) => taskRef(task) === selectedTaskRef) || null;
   const selectedSuite =
-    (selectedTask ? suites.find((suite) => suite.id === (selectedTask.suite || 'roamly')) : null) ||
+    (selectedTask ? suites.find((suite) => suite.id === (selectedTask.suite || 'custom')) : null) ||
     null;
   const selectedAgent =
     agents.find((agent) => agent.id === selectedAgentId) || agents[0] || null;
-  const isRoamlyAgent = !selectedAgent || selectedAgent.adapter === 'roamly';
-  const importedSuiteJudge = Boolean(selectedTask?.imported && selectedSuite?.has_judge);
-  const judgeAvailable = Boolean(config?.judge_available) && (importedSuiteJudge || isRoamlyAgent);
+  const judgeAvailable = Boolean(config?.judge_available) && Boolean(selectedSuite?.has_judge);
   const judgeActive = judgeEnabled && judgeAvailable;
 
   const selectTask = (ref: string) => {
@@ -404,7 +400,7 @@ export default function App() {
       currentRun &&
       task &&
       (currentRun.task_id !== task.id ||
-        (currentRun.task_suite && currentRun.task_suite !== (task.suite || 'roamly')))
+        (currentRun.task_suite && currentRun.task_suite !== (task.suite || 'custom')))
     ) {
       setCurrentRun(null);
     }
@@ -412,6 +408,10 @@ export default function App() {
 
   const runSelectedTask = async () => {
     if (!selectedTask || running) return;
+    if (!selectedAgent) {
+      setRunError('Connect an agent in the Agents tab before running a task.');
+      return;
+    }
     const threshold = Number(judgeThreshold);
     const useJudge = judgeActive;
     if (useJudge && (!Number.isFinite(threshold) || threshold < 1 || threshold > 5)) {
@@ -423,8 +423,8 @@ export default function App() {
     try {
       const record = await workbenchApi.runTask({
         task_id: selectedTask.id,
-        suite: selectedTask.suite || 'roamly',
-        agent_id: selectedAgent?.id || 'roamly',
+        suite: selectedTask.suite || 'custom',
+        agent_id: selectedAgent.id,
         judge: useJudge,
         judge_threshold: useJudge ? threshold : 3.5,
         label: runLabel.trim() || undefined,
@@ -448,10 +448,10 @@ export default function App() {
       if (record.agent_id && agents.some((agent) => agent.id === record.agent_id)) {
         setSelectedAgentId(record.agent_id);
       }
-      const recordSuite = record.task_suite || record.suite || 'roamly';
+      const recordSuite = record.task_suite || record.suite || 'custom';
       const matching =
         tasks.find(
-          (task) => task.id === record.task_id && (task.suite || 'roamly') === recordSuite
+          (task) => task.id === record.task_id && (task.suite || 'custom') === recordSuite
         ) || tasks.find((task) => task.id === record.task_id);
       if (matching) {
         setSelectedTaskRef(taskRef(matching));
@@ -496,8 +496,8 @@ export default function App() {
           <div className="eyebrow">Verdict eval harness</div>
           <h1>Verdict Eval Workbench</h1>
           <p className="subtitle">
-            Connect an agent API, write eval tasks, run them live, inspect traces/metrics/judge scores, then
-            compare versions. Roamly AI is the built-in reference agent.
+            Connect an agent API, import a suite, run tasks live, inspect traces/metrics/judge scores,
+            then compare versions.
           </p>
         </div>
         <div className="topbar-status">
@@ -510,7 +510,7 @@ export default function App() {
                 {config.limits.runs_per_hour_per_ip} runs/hour · {config.limits.max_concurrent_runs} concurrent
               </span>
               <span className="summary-chip source-chip">
-                {selectedAgent?.base_url || config.roamly_base_url}
+                {selectedAgent?.base_url || 'No agent selected'}
               </span>
             </>
           )}
@@ -667,16 +667,13 @@ export default function App() {
                       <div className="eyebrow">
                         {selectedTask.custom
                           ? 'Custom task'
-                          : selectedTask.imported
-                            ? `${selectedSuite?.name || selectedTask.suite} task`
-                            : 'Roamly suite task'}
+                          : `${selectedSuite?.name || selectedTask.suite} task`}
                       </div>
                       <h2>{selectedTask.id}</h2>
                       <div className="meta-line">
-                        <span>suite: {selectedTask.suite || 'roamly'}</span>
+                        <span>suite: {selectedTask.suite || 'custom'}</span>
                         <span>category: {String(selectedTask.metadata?.category || 'other')}</span>
-                        {((selectedTask.suite || 'roamly') === 'roamly' ||
-                          selectedTask.metadata?.public_sample === true) && (
+                        {selectedTask.metadata?.public_sample !== undefined && (
                           <span>
                             split: {selectedTask.metadata?.public_sample === true ? 'showcase' : 'held-out'}
                           </span>
@@ -697,9 +694,11 @@ export default function App() {
                     <label className="inline-label">
                       <span>agent</span>
                       <select
-                        value={selectedAgent?.id || 'roamly'}
+                        value={selectedAgent?.id || ''}
                         onChange={(event) => setSelectedAgentId(event.target.value)}
+                        disabled={agents.length === 0}
                       >
+                        {agents.length === 0 && <option value="">No agents connected</option>}
                         {agents.map((agent) => (
                           <option key={agent.id} value={agent.id}>
                             {agent.name}
@@ -719,10 +718,8 @@ export default function App() {
                         {config && !config.judge_available
                           ? ' (server key missing)'
                           : judgeAvailable
-                            ? importedSuiteJudge
-                              ? ' (suite rubric)'
-                              : ' (Roamly plans)'
-                            : ' (not configured for this task)'}
+                            ? ' (suite rubric)'
+                            : ' (suite has no judge)'}
                       </span>
                     </label>
                     {judgeActive && (
@@ -748,16 +745,16 @@ export default function App() {
                     <button
                       className="primary-button run-button"
                       onClick={() => void runSelectedTask()}
-                      disabled={running || inspecting}
+                      disabled={running || inspecting || !selectedAgent}
                     >
                       {running ? 'Running live…' : 'Run task live'}
                     </button>
                   </div>
                   {config && (
                     <div className="muted small">
-                      {isRoamlyAgent
-                        ? `Runs against the built-in Roamly adapter (${selectedAgent?.base_url || config.roamly_base_url}) with deterministic checks + optional judge.`
-                        : `POSTs task JSON to ${selectedAgent?.base_url} (${selectedAgent?.stream ? 'SSE stream' : 'JSON response'}) and scores the response with the task suite's declarative checks.`}
+                      {selectedAgent
+                        ? `POSTs task JSON to ${selectedAgent.base_url} (${selectedAgent.stream ? 'SSE stream' : 'JSON response'}) and scores the response with declarative checks${judgeAvailable ? ' plus the suite judge rubric' : ''}.`
+                        : 'Connect an agent in the Agents tab, then run tasks against your imported suites.'}
                     </div>
                   )}
                 </section>
@@ -773,11 +770,9 @@ export default function App() {
                 <div className="panel running-panel">
                   <div className="spinner" />
                   <div>
-                    <strong>Running {selectedTask?.id} with {selectedAgent?.name || 'Roamly AI'}…</strong>
+                    <strong>Running {selectedTask?.id} with {selectedAgent?.name || 'agent'}...</strong>
                     <p className="muted small">
-                      {isRoamlyAgent
-                        ? `Roamly is planning and ${judgeActive ? 'the judge is scoring the plan' : 'deterministic checks will run'}. This can take 30–90 seconds.`
-                        : `The agent is responding; ${judgeActive ? 'the judge will score the output' : 'declarative checks will run'} when it returns.`}
+                      {`The agent is responding; ${judgeActive ? 'the judge will score the output' : 'declarative checks will run'} when it returns.`}
                     </p>
                   </div>
                 </div>
@@ -825,7 +820,7 @@ export default function App() {
                           <strong>{run.label}</strong>
                           <span className="chip">{run.task_id}</span>
                           {run.task_suite && <span className="chip">{run.task_suite}</span>}
-                          <span className="chip">{run.agent_name || run.agent_id || 'roamly'}</span>
+                          <span className="chip">{run.agent_name || run.agent_id || 'agent'}</span>
                         </div>
                         <div className="meta-line">
                           <span>{formatDate(run.created_at)}</span>

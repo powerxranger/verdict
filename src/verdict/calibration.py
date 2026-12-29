@@ -3,12 +3,12 @@
 Human labels are a JSON file mapping task ids to an overall 1-5 score, for
 example::
 
-    {"tokyo-kyoto-7d": 4, "portugal-10d": 3, "rome-weekend-3d": 5}
+    {"task-1": 4, "task-2": 3, "task-3": 5}
 
 (The file may also be a list of ``{"task_id": ..., "score": ...}`` objects.)
-The calibration report compares those labels with the judge's ``plan_quality``
-overall score: mean absolute error, exact and within-one agreement, Spearman
-rank correlation, and quadratic weighted kappa (ratings rounded to integers).
+The calibration report compares those labels with the judge's headline overall
+score: mean absolute error, exact and within-one agreement, Spearman rank
+correlation, and quadratic weighted kappa (ratings rounded to integers).
 """
 
 from __future__ import annotations
@@ -58,11 +58,12 @@ def load_labels(path: str | Path) -> dict[str, float]:
 def judge_overall(result: RunResult) -> float | None:
     """Return the judge's raw 1-5 overall score, or None when not judged."""
     for metric_result in result.metrics:
-        if metric_result.name != "plan_quality":
-            continue
         metadata = metric_result.metadata or {}
         if metadata.get("overall_5") is not None:
             return float(metadata["overall_5"])
+    for metric_result in result.metrics:
+        if metric_result.name != "plan_quality":
+            continue
         if metric_result.score is not None:
             return float(metric_result.score) * 5.0
     return None

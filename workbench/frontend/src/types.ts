@@ -18,8 +18,6 @@ export interface SuiteInfo {
   task_count: number;
   tiers: Record<string, string[]>;
   has_judge: boolean;
-  imported: boolean;
-  built_in: boolean;
 }
 
 export interface SuitesResponse {
@@ -35,9 +33,7 @@ export interface TasksResponse {
 }
 
 export interface ConfigResponse {
-  suite: string;
   judge_available: boolean;
-  roamly_base_url: string;
   limits: {
     runs_per_hour_per_ip: number;
     runs_per_hour_global: number;

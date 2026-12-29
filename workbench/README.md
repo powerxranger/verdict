@@ -1,13 +1,12 @@
 # Verdict Eval Workbench
 
-A small interactive workbench on top of Verdict: connect an agent, run eval tasks, inspect results, and compare versions.
+A small interactive workbench on top of Verdict: connect an agent, import a suite, run tasks live, inspect results, and compare versions.
 
-- **Agents:** built-in Roamly AI reference agent plus custom HTTP agents (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport, connection test)
-- **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites; built-in Roamly suite included during the transition
-- browse tasks by suite/category, search, add and delete custom tasks
-- run one task live through the selected agent (declarative checks + suite LLM judge rubric, or legacy Roamly suite/judge)
-- inspect deterministic metrics, judge rubric/rationales, trace steps, and the answer/plan
-- review saved runs and compare any two runs (regressions, judge deltas, metric deltas)
+- **Agents:** connect any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport), test the connection, delete agents
+- **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites
+- **Tasks:** filter by suite/category, search, add and delete custom tasks
+- **Run & inspect:** run one task live through the selected agent; inspect deterministic metrics, judge rubric/rationales, trace steps, and output
+- **History + Compare:** saved runs and run-to-run comparisons (regressions, judge deltas, metric/split deltas)
 
 ## Custom HTTP agent contract
 
@@ -53,7 +52,7 @@ data: {"event": "error", "error": "..."}
 ```
 
 - `node_start` / `node_complete` pairs become trace steps with timings
-  (`node_complete` `elapsed_ms` is used when present, otherwise wall-clock).
+  (`node_complete` `elapsed_ms` / `_elapsed_ms` is used when present, otherwise wall-clock).
 - `complete.result` may be a generic payload (`output` + optional `steps`,
   `tool_calls`, `latency_ms`, `cost_usd`, `metadata`) or a bare output value.
 - An `error` event fails the run with an error trace.
@@ -110,7 +109,8 @@ The **Suites** tab imports a suite file:
 
 `judge` is optional. `criteria` are the 1-5 rubric criterion names the judge
 must return; `system_prompt` is the rubric prompt; `when` (optional) gates which
-outputs are judged (all conditions must match). Imported suites are stored under
+outputs are judged (all conditions must match); `metric` sets the headline
+metric name (default `plan_quality`). Imported suites are stored in
 `suites.json`; re-importing the same suite name replaces it. Multi-turn tasks
 use `turns: [...]` instead of `message`.
 
@@ -125,21 +125,20 @@ uv sync
 uv run uvicorn verdict.workbench.app:app --host 127.0.0.1 --port 8000
 ```
 
-Required server env for live runs (put in `.env` at repo root or export):
+Optional server env (put in `.env` at repo root or export):
 
 ```bash
-# Backend under test (defaults to the public Roamly demo backend)
-ROAMLY_API_BASE_URL=https://roamly-backend-40vo.onrender.com
-
 # Judge key (DEEPSEEK_API_KEY is used automatically when set)
 DEEPSEEK_API_KEY=...
 
 # Optional
-WORKBENCH_DATA_DIR=runs/workbench        # custom tasks + saved runs (JSON files)
+WORKBENCH_DATA_DIR=runs/workbench        # agents, suites, tasks, runs (JSON files)
 VERDICT_JUDGE_MODEL=deepseek-flash
 WORKBENCH_RUNS_PER_HOUR=12               # per client IP
 WORKBENCH_GLOBAL_RUNS_PER_HOUR=60
 WORKBENCH_MAX_CONCURRENT_RUNS=1
+WORKBENCH_MAX_CUSTOM_TASKS=50
+WORKBENCH_MAX_TASK_CHARS=4000
 WORKBENCH_CORS_ORIGINS=*
 WORKBENCH_AGENT_TIMEOUT=180               # seconds for custom HTTP agents
 WORKBENCH_ALLOW_PRIVATE_AGENT_URLS=false  # allow local/private agent endpoints in dev
@@ -160,15 +159,15 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/health` | Service status + judge availability |
-| `GET` | `/api/config` | Limits, Roamly URL, judge availability |
-| `GET` | `/api/agents` | Built-in Roamly + custom agents (secrets redacted) |
-| `POST` | `/api/agents` | Add a custom HTTP agent |
-| `DELETE` | `/api/agents/{id}` | Delete a custom agent |
-| `POST` | `/api/agents/{id}/test` | Send a ping task and report connection status |
-| `GET` | `/api/suites` | Built-in + imported suite summaries |
+| `GET` | `/api/config` | Limits + judge availability |
+| `GET` | `/api/suites` | Imported suite summaries |
 | `POST` | `/api/suites/import` | Import/replace a suite JSON payload |
 | `DELETE` | `/api/suites/{id}` | Delete an imported suite |
-| `GET` | `/api/tasks` | Built-in + imported suite tasks + custom tasks |
+| `GET` | `/api/agents` | Connected agents (secrets redacted) |
+| `POST` | `/api/agents` | Add a custom HTTP agent |
+| `DELETE` | `/api/agents/{id}` | Delete an agent |
+| `POST` | `/api/agents/{id}/test` | Send a ping task and report connection status |
+| `GET` | `/api/tasks` | Imported suite tasks + custom tasks |
 | `POST` | `/api/tasks` | Add a custom task |
 | `DELETE` | `/api/tasks/{id}` | Delete a custom task |
 | `GET` | `/api/runs` | Saved run summaries |
@@ -176,13 +175,13 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `GET` | `/api/runs/{id}` | Full saved run (trace, metrics, output) |
 | `GET` | `/api/compare?baseline=&candidate=` | Verdict comparison report |
 
-API keys stay on the server. The public POST run endpoint is protected by in-memory per-IP/hour and global/hour limits plus a max-concurrency gate.
+Agent and judge API keys stay on the server. Live runs are protected by in-memory per-IP/hour and global/hour limits plus a max-concurrency gate.
 
-Records are stored as JSON files under `WORKBENCH_DATA_DIR`: custom tasks in `custom_tasks.json`, custom agents (including their API keys) in `agents.json`, imported suites in `suites.json`, and runs in `runs/<run_id>.json`. On Render's free plan `/tmp/verdict-workbench` is ephemeral, so custom tasks/agents/suites/history reset on restarts; connect a persistent disk or database later if needed.
+Records are stored as JSON files under `WORKBENCH_DATA_DIR`: custom tasks in `custom_tasks.json`, agents (including their API keys) in `agents.json`, imported suites in `suites.json`, and runs in `runs/<run_id>.json`. On Render's free plan `/tmp/verdict-workbench` is ephemeral, so agents/suites/tasks/history reset on restarts; connect a persistent disk or database later if needed.
 
 ## Deployment
 
-**Backend on Render:** use the root `render.yaml` blueprint (root directory = repo root). Set the secret `DEEPSEEK_API_KEY` in the Render dashboard. The blueprint starts `uvicorn verdict.workbench.app:app` and points at the public Roamly backend.
+**Backend on Render:** use the root `render.yaml` blueprint (root directory = repo root). Set the secret `DEEPSEEK_API_KEY` (and optional `VERDICT_JUDGE_MODEL`) in the Render dashboard.
 
 **Frontend on Vercel:** import the repo, set **Root Directory** to `workbench/frontend` (Vite preset, build `npm run build`, output `dist`), and set `VITE_WORKBENCH_API_URL` to the Render URL. `workbench/frontend/vercel.json` adds the SPA rewrite.
 
