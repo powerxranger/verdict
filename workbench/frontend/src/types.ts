@@ -5,13 +5,32 @@ export interface WorkbenchTask {
   expected: Record<string, unknown>;
   metadata: Record<string, unknown>;
   custom: boolean;
+  imported?: boolean;
+  suite?: string;
+  ref?: string;
   tier_tags: string[];
+}
+
+export interface SuiteInfo {
+  id: string;
+  name: string;
+  description: string;
+  task_count: number;
+  tiers: Record<string, string[]>;
+  has_judge: boolean;
+  imported: boolean;
+  built_in: boolean;
+}
+
+export interface SuitesResponse {
+  suites: SuiteInfo[];
 }
 
 export interface TasksResponse {
   suite: string;
   description: string;
   tiers: Record<string, string[]>;
+  suites?: SuiteInfo[];
   tasks: WorkbenchTask[];
 }
 
@@ -92,6 +111,7 @@ export interface RunRecord {
   label: string;
   created_at: string;
   task_id: string;
+  task_suite?: string | null;
   task_prompt: string;
   task_turns?: string[] | null;
   agent_id?: string;
@@ -109,6 +129,7 @@ export interface RunListItem {
   label: string;
   created_at: string;
   task_id: string;
+  task_suite?: string | null;
   task_prompt: string;
   agent_id?: string;
   agent_name?: string;

@@ -448,3 +448,157 @@ def test_run_with_custom_http_agent_uses_generic_suite(tmp_path: Path, monkeypat
         json={"task_id": "recipe-task", "agent_id": "missing-agent", "judge": False},
     )
     assert unknown.status_code == 404
+
+
+def _recipe_suite_payload() -> dict:
+    return {
+        "name": "Recipe Eval Suite",
+        "description": "Declarative checks + judge rubric imported through the UI.",
+        "tiers": {"smoke": ["recipe-1"]},
+        "judge": {
+            "criteria": ["helpfulness", "accuracy"],
+            "system_prompt": "You are a strict recipe reviewer. Return JSON scores.",
+            "when": [{"path": "output.response_type", "equals": "plan"}],
+        },
+        "tasks": [
+            {
+                "id": "recipe-1",
+                "message": "Suggest a vegetarian dinner.",
+                "expected": {
+                    "checks": [
+                        {
+                            "name": "answer_present",
+                            "type": "min_length",
+                            "path": "output.answer",
+                            "min": 10,
+                        },
+                        {
+                            "name": "key_ingredient",
+                            "type": "contains_all",
+                            "path": "$text",
+                            "values": ["lentil"],
+                            "fold": True,
+                        },
+                    ]
+                },
+                "metadata": {"category": "dinner"},
+            }
+        ],
+    }
+
+
+def test_import_suite_and_run_with_generic_checks_and_judge(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    seen: list[dict] = []
+
+    class _FakeHttpAgent:
+        name = "http"
+
+        def __init__(self, base_url: str, **kwargs) -> None:
+            seen.append({"base_url": base_url, **kwargs})
+
+        async def aclose(self) -> None:
+            return None
+
+        async def run(self, task) -> Trace:
+            return Trace(
+                task_id=task.id,
+                input=task.input,
+                output={
+                    "response_type": "plan",
+                    "answer": "A vegetarian lentil curry with rice.",
+                },
+                expected=task.expected,
+                latency_ms=20,
+            )
+
+    monkeypatch.setattr("verdict.workbench.app.HttpAgent", _FakeHttpAgent)
+    monkeypatch.setattr("verdict.workbench.app.judge_results", _fake_judge_results)
+    client = _client(tmp_path, monkeypatch)
+
+    imported = client.post("/api/suites/import", json=_recipe_suite_payload())
+    assert imported.status_code == 201, imported.text
+    suite = imported.json()["suite"]
+    assert suite["id"] == "recipe-eval-suite"
+    assert suite["task_count"] == 1
+    assert suite["has_judge"] is True
+
+    suites = client.get("/api/suites").json()["suites"]
+    assert {item["id"] for item in suites} == {"roamly", "recipe-eval-suite"}
+
+    tasks = client.get("/api/tasks").json()["tasks"]
+    imported_task = next(item for item in tasks if item["id"] == "recipe-1")
+    assert imported_task["suite"] == "recipe-eval-suite"
+    assert imported_task["ref"] == "recipe-eval-suite:recipe-1"
+    assert imported_task["imported"] is True
+    assert imported_task["tier_tags"] == ["smoke"]
+
+    client.post(
+        "/api/agents",
+        json={
+            "id": "recipe-agent",
+            "name": "Recipe Agent",
+            "base_url": "https://recipes.example.test/eval",
+        },
+    )
+    ran = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-1",
+            "suite": "recipe-eval-suite",
+            "agent_id": "recipe-agent",
+            "judge": True,
+        },
+    )
+    assert ran.status_code == 200, ran.text
+    record = ran.json()
+    assert record["task_suite"] == "recipe-eval-suite"
+    assert record["suite"] == "recipe-eval-suite"
+    assert record["judge"] is True
+    assert record["summary"]["deterministic_passed"] is True
+    assert record["summary"]["judge_score_5"] == 4.0
+    metric_names = {item["name"] for item in record["result"]["metrics"]}
+    assert {"output_present", "answer_present", "key_ingredient"} <= metric_names
+    assert "plan_quality" in metric_names
+    assert seen[0]["base_url"] == "https://recipes.example.test/eval"
+
+    deleted = client.delete("/api/suites/recipe-eval-suite")
+    assert deleted.status_code == 200
+    assert client.delete("/api/suites/roamly").status_code == 404
+    assert all(
+        item["id"] != "recipe-1" for item in client.get("/api/tasks").json()["tasks"]
+    )
+
+
+def test_import_suite_validation_errors(tmp_path: Path, monkeypatch) -> None:
+    client = _client(tmp_path, monkeypatch)
+    base = _recipe_suite_payload()
+
+    reserved = client.post("/api/suites/import", json={**base, "name": "roamly"})
+    assert reserved.status_code == 400
+
+    no_tasks = client.post("/api/suites/import", json={"name": "empty", "tasks": []})
+    assert no_tasks.status_code == 400
+
+    bad_check = _recipe_suite_payload()
+    bad_check["tasks"][0]["expected"]["checks"] = [{"name": "x", "type": "nope"}]
+    assert client.post("/api/suites/import", json=bad_check).status_code == 400
+
+    duplicate = _recipe_suite_payload()
+    duplicate["tasks"].append(dict(duplicate["tasks"][0]))
+    assert client.post("/api/suites/import", json=duplicate).status_code == 400
+
+    bad_judge = _recipe_suite_payload()
+    bad_judge["judge"] = {"criteria": [], "system_prompt": ""}
+    assert client.post("/api/suites/import", json=bad_judge).status_code == 400
+
+    bad_custom_task = client.post(
+        "/api/tasks",
+        json={
+            "id": "bad-check-task",
+            "message": "Do something",
+            "expected": {"checks": [{"name": "x", "type": "unsupported"}]},
+        },
+    )
+    assert bad_custom_task.status_code == 400

@@ -318,6 +318,11 @@ class RoamlyAgent:
             latency_ms = int((time.perf_counter() - started) * 1000)
             usage = _sum_usage(usages)
             cost_usd = _usage_cost(usage)
+            intents = [
+                str(step.metadata.get("intent_type"))
+                for step in steps
+                if step.name == "router" and (step.metadata or {}).get("intent_type")
+            ]
             metadata: dict[str, Any] = {
                 "base_url": self.base_url,
                 "stream": self.stream,
@@ -329,6 +334,7 @@ class RoamlyAgent:
                 ),
                 "turns": len(messages),
                 "response_types": response_types,
+                "intents": intents,
             }
             if usage is not None:
                 metadata["usage"] = usage

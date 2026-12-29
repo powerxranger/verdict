@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+
+import pytest
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -24,10 +26,13 @@ from verdict.judge import (
     RUBRIC,
     SYSTEM_PROMPT,
     PlanJudge,
+    RubricJudge,
     _task_message,
     build_judge_payload,
     judge_results,
     parse_judge_response,
+    parse_judge_response_for,
+    validate_judge_config,
 )
 from verdict.report import write_jsonl
 from verdict.schemas import MetricResult, RunResult, Trace
@@ -309,6 +314,108 @@ def test_judge_results_skips_conversations_and_is_idempotent() -> None:
     chat_metrics = [item.name for item in results[1].metrics]
     assert chat_metrics == ["response_type_ok"]
 
+
+
+def test_validate_judge_config_normalizes_and_rejects_bad_blocks() -> None:
+    config = validate_judge_config(
+        {
+            "criteria": ["accuracy", "clarity"],
+            "system_prompt": "Score the answer.",
+            "metric": "answer_quality",
+            "when": [
+                {"path": "output.kind", "equals": "answer"},
+                {"path": "output.answer", "truthy": True},
+            ],
+        }
+    )
+    assert config["criteria"] == ["accuracy", "clarity"]
+    assert config["metric"] == "answer_quality"
+    assert len(config["when"]) == 2
+
+    for bad in [
+        "nope",
+        {"criteria": [], "system_prompt": "x"},
+        {"criteria": ["a", "a"], "system_prompt": "x"},
+        {"criteria": ["a"], "system_prompt": ""},
+        {"criteria": ["a"], "system_prompt": "x", "when": [{"path": "output.a"}]},
+    ]:
+        try:
+            validate_judge_config(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"expected ValueError for {bad!r}")
+
+
+def test_rubric_judge_scores_custom_criteria_with_when_gating() -> None:
+    judge = RubricJudge(
+        criteria=["accuracy", "clarity"],
+        system_prompt="Score the answer on accuracy and clarity.",
+        metric_name="answer_quality",
+        when=[{"path": "output.kind", "equals": "answer"}],
+        model="deepseek-flash",
+        api_key="test-key",
+        base_url="http://judge.test",
+        threshold=3.5,
+    )
+    content = json.dumps(
+        {
+            "scores": {"accuracy": 4, "clarity": 5},
+            "rationales": {"accuracy": "Mostly correct.", "clarity": "Clear."},
+        }
+    )
+    stub = _Client(content)
+    judge.client = stub
+
+    assert judge.should_judge({"kind": "answer", "answer": "Hello"}) is True
+    assert judge.should_judge({"kind": "chat", "answer": "Hello"}) is False
+    assert judge.should_judge("not a dict") is False
+
+    metrics = asyncio.run(
+        judge.judge_plan("Answer the question", {"kind": "answer", "answer": "Hello"})
+    )
+    by_name = {item.name: item for item in metrics}
+    assert set(by_name) == {"answer_quality", "judge_accuracy", "judge_clarity"}
+    assert by_name["answer_quality"].passed is True
+    assert by_name["answer_quality"].score == pytest.approx(0.9)
+    assert by_name["judge_clarity"].score == 1.0
+    assert "accuracy" in stub.completions.calls[0]["messages"][0]["content"]
+    assert "Answer the question" in stub.completions.calls[0]["messages"][1]["content"]
+    assert "not-a-dict" not in stub.completions.calls[0]["messages"][1]["content"]
+
+
+def test_judge_results_uses_custom_rubric_gating() -> None:
+    judge = RubricJudge(
+        criteria=["accuracy"],
+        system_prompt="Score accuracy.",
+        metric_name="answer_quality",
+        when=[{"path": "output.kind", "equals": "answer"}],
+        model="deepseek-flash",
+        api_key="test-key",
+        base_url="http://judge.test",
+    )
+    judge.client = _Client(
+        json.dumps({"scores": {"accuracy": 4}, "rationales": {"accuracy": "Good."}})
+    )
+    matching = _plan_result("matching")
+    matching.trace.output = {"kind": "answer", "answer": "Hello"}
+    skipped = _plan_result("skipped")
+    skipped.trace.output = {"kind": "chat", "answer": "Hello"}
+
+    asyncio.run(judge_results([matching, skipped], judge, concurrency=1))
+
+    names = {item.name for item in matching.metrics}
+    assert "answer_quality" in names
+    assert "judge_accuracy" in names
+    assert {item.name for item in skipped.metrics} == {"response_type_ok"}
+
+
+def test_parse_judge_response_for_uses_custom_criteria() -> None:
+    scores, rationales = parse_judge_response_for(
+        json.dumps({"scores": {"accuracy": 5}, "rationales": {"accuracy": "Solid."}}),
+        ["accuracy"],
+    )
+    assert scores == {"accuracy": 5}
+    assert rationales == {"accuracy": "Solid."}
 
 def test_calibration_metric_functions() -> None:
     human = [1.0, 2.0, 3.0, 4.0, 5.0]

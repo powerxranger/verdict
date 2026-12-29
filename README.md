@@ -30,9 +30,11 @@ Most agent evals are either a one-off script or a heavy platform. Verdict sits i
 - [x] Roamly AI adapter: HTTP/SSE agent with node timing, multi-turn tasks, and 43 held-out + 4 showcase tasks
 - [x] LLM-as-judge plan quality rubric + human calibration tooling (12-plan study; rubric v2 tightened for leniency)
 - [x] Eval Workbench: agent connections, task browser, custom tasks, live runs, trace/judge inspector, history, and compare (React/Vite + FastAPI)
-- [x] Generic HTTP agent adapter: JSON endpoint contract, server-held API keys, connection test, SSRF guard, declarative checks (must mention/not mention, regex, fields)
+- [x] Generic HTTP agent adapter: JSON + SSE streaming contracts, server-held API keys, connection test, SSRF guard
+- [x] Generic declarative checks engine + suite JSON import (tasks, checks, tiers, LLM judge rubric) in the Workbench
 - [x] GitHub Actions CI (backend tests + workbench frontend build)
-- [ ] Declarative custom-checks editor and suite management in the Workbench UI
+- [ ] Cutover: remove Roamly-specific adapter/suite/data from Verdict
+- [ ] Durable storage for agents, suites, and runs
 - [ ] Small second reference agent (recipe pipeline) proving adapter portability
 
 ## Quickstart
@@ -161,24 +163,26 @@ Agents can also stream with Server-Sent Events: send the same POST with
 and treats `error` as a failed trace. Choose **JSON** or **SSE stream** as the
 response mode when connecting an agent in the Workbench.
 
-`verdict.agents.http.HttpAgent` handles both transports, and
-`verdict.suites.generic.GenericSuite` scores the result with declarative checks
-from the task's `expected` block (`must_mention`, `must_not_mention`, `regex`,
-`fields`) plus a baseline `output_present` check. See
-[`workbench/README.md`](workbench/README.md) for the full contract and the
-Agents tab in the Workbench for adding agents, storing API keys server-side,
-testing the connection, and running tasks against them.
+`verdict.agents.http.HttpAgent` handles both transports. Scoring is declarative:
+a task's `expected` block can define generic `checks` (`equals`, `last_equals`,
+`truthy`, `min_length`, `array_length_equals`, `array_length_min`,
+`contains_all`, `non_empty`) plus legacy convenience checks (`must_mention`,
+`must_not_mention`, `regex`, `fields`). A suite JSON file can bundle tasks,
+checks, tiers, and an optional LLM judge rubric (`criteria`, `system_prompt`,
+`when` gating) and is imported through the Workbench **Suites** tab. See
+[`workbench/README.md`](workbench/README.md) for the full contracts and check
+reference.
 
 ## Eval Workbench
 
 Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.onrender.com)
 
 [`workbench/`](workbench/README.md) contains the interactive workbench:
-connect agents, browse tasks, add custom tasks, run one task live, inspect
+connect agents, import suites and tasks, run one task live, inspect
 trace/metrics/judge output, and compare saved runs. It is a React/Vite frontend
 plus a thin FastAPI wrapper (`verdict.workbench.app`) around the same Verdict
 runner. Roamly is the built-in reference agent; custom HTTP agents use
-server-held keys, a connection test, and an SSRF guard.
+server-held keys, a connection test, JSON or SSE transport, and an SSRF guard.
 
 ```bash
 uv run uvicorn verdict.workbench.app:app --host 127.0.0.1 --port 8000

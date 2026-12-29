@@ -1167,7 +1167,8 @@ h4 {
 }
 
 .agent-form input,
-.agent-form select {
+.agent-form select,
+.agent-form textarea {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -1177,8 +1178,15 @@ h4 {
   outline: none;
 }
 
+.agent-form textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  resize: vertical;
+}
+
 .agent-form input:focus,
-.agent-form select:focus {
+.agent-form select:focus,
+.agent-form textarea:focus {
   border-color: #8ca3ee;
   box-shadow: 0 0 0 3px rgba(53, 87, 214, 0.12);
 }
