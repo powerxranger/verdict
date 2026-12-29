@@ -16,7 +16,19 @@ services:
         value: "1"
       - key: WORKBENCH_CORS_ORIGINS
         value: "*"
+      - key: WORKBENCH_BATCH_MAX_TASKS
+        value: "50"
+      - key: WORKBENCH_BATCHES_PER_HOUR
+        value: "4"
+      - key: WORKBENCH_GLOBAL_BATCHES_PER_HOUR
+        value: "12"
+      - key: WORKBENCH_MAX_CONCURRENT_BATCHES
+        value: "1"
       - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: WORKBENCH_ENCRYPTION_KEY
         sync: false
       - key: VERDICT_JUDGE_MODEL
         value: deepseek-flash

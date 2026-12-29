@@ -12,10 +12,12 @@ export function SuitesPanel({
   suites,
   onChanged,
   onUseSuite,
+  onRunBatch,
 }: {
   suites: SuiteInfo[];
   onChanged: () => Promise<void>;
   onUseSuite: (suiteId: string) => void | Promise<void>;
+  onRunBatch: (suiteId: string, tier?: string) => void | Promise<void>;
 }) {
   const [jsonText, setJsonText] = useState('');
   const [fileName, setFileName] = useState('');
@@ -109,6 +111,21 @@ export function SuitesPanel({
                   onClick={() => void onUseSuite(suite.id)}
                 >
                   View tasks
+                </button>
+                {Object.entries(suite.tiers || {}).map(([tierName, ids]) => (
+                  <button
+                    key={tierName}
+                    className="primary-button compact"
+                    onClick={() => void onRunBatch(suite.id, tierName)}
+                  >
+                    Run {tierName} ({Array.isArray(ids) ? ids.length : 0})
+                  </button>
+                ))}
+                <button
+                  className="secondary-button compact"
+                  onClick={() => void onRunBatch(suite.id)}
+                >
+                  Run all ({suite.task_count})
                 </button>
                 <button
                   className="secondary-button compact danger"

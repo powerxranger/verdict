@@ -6,7 +6,9 @@ A small interactive workbench on top of Verdict: connect an agent, import a suit
 - **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites
 - **Tasks:** filter by suite/category, search, add and delete custom tasks
 - **Run & inspect:** run one task live through the selected agent; inspect deterministic metrics, judge rubric/rationales, trace steps, and output
+- **Batch runs:** execute a whole suite (or a named tier like `smoke`) sequentially against the selected agent with live progress, per-task inspect links, pass rate, judge average, cancel/delete, and persisted batch history
 - **History + Compare:** saved runs and run-to-run comparisons (regressions, judge deltas, metric/split deltas)
+- **Durable storage:** agents, suites, custom tasks, runs, and batches persist in Postgres via `DATABASE_URL` (SQLite fallback for local dev); agent API keys are encrypted at rest when `WORKBENCH_ENCRYPTION_KEY` is set
 
 ## Custom HTTP agent contract
 
@@ -131,14 +133,26 @@ Optional server env (put in `.env` at repo root or export):
 # Judge key (DEEPSEEK_API_KEY is used automatically when set)
 DEEPSEEK_API_KEY=...
 
+# Optional: durable Postgres storage (Neon/managed Postgres). When unset,
+# the Workbench uses local SQLite under WORKBENCH_DATA_DIR.
+DATABASE_URL=postgresql://user:password@host/db?sslmode=require
+
+# Optional: Fernet key that encrypts agent API keys at rest in the database.
+# Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+WORKBENCH_ENCRYPTION_KEY=
+
 # Optional
-WORKBENCH_DATA_DIR=runs/workbench        # agents, suites, tasks, runs (JSON files)
+WORKBENCH_DATA_DIR=runs/workbench        # local SQLite + legacy JSON location
 VERDICT_JUDGE_MODEL=deepseek-flash
 WORKBENCH_RUNS_PER_HOUR=12               # per client IP
 WORKBENCH_GLOBAL_RUNS_PER_HOUR=60
 WORKBENCH_MAX_CONCURRENT_RUNS=1
 WORKBENCH_MAX_CUSTOM_TASKS=50
 WORKBENCH_MAX_TASK_CHARS=4000
+WORKBENCH_BATCH_MAX_TASKS=50             # max tasks in one batch
+WORKBENCH_BATCHES_PER_HOUR=4             # batches per client IP per hour
+WORKBENCH_GLOBAL_BATCHES_PER_HOUR=12
+WORKBENCH_MAX_CONCURRENT_BATCHES=1
 WORKBENCH_CORS_ORIGINS=*
 WORKBENCH_AGENT_TIMEOUT=180               # seconds for custom HTTP agents
 WORKBENCH_ALLOW_PRIVATE_AGENT_URLS=false  # allow local/private agent endpoints in dev
@@ -174,14 +188,30 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `POST` | `/api/runs` | Run one task live (`task_id`, `suite`, `agent_id`, optional judge) |
 | `GET` | `/api/runs/{id}` | Full saved run (trace, metrics, output) |
 | `GET` | `/api/compare?baseline=&candidate=` | Verdict comparison report |
+| `POST` | `/api/batches` | Start a background batch run (`suite`, `agent_id`, optional `tier` / `task_ids` / `judge`) |
+| `GET` | `/api/batches` | Recent batch summaries (newest first) |
+| `GET` | `/api/batches/{id}` | Batch progress, results, and summary |
+| `POST` | `/api/batches/{id}/cancel` | Request cancellation of a running/queued batch |
+| `DELETE` | `/api/batches/{id}` | Delete a completed/cancelled/failed batch record (task runs stay) |
 
 Agent and judge API keys stay on the server. Live runs are protected by in-memory per-IP/hour and global/hour limits plus a max-concurrency gate.
 
-Records are stored as JSON files under `WORKBENCH_DATA_DIR`: custom tasks in `custom_tasks.json`, agents (including their API keys) in `agents.json`, imported suites in `suites.json`, and runs in `runs/<run_id>.json`. On Render's free plan `/tmp/verdict-workbench` is ephemeral, so agents/suites/tasks/history reset on restarts; connect a persistent disk or database later if needed.
+All state lives in a portable `records` table managed by SQLAlchemy:
+
+- **Postgres** when `DATABASE_URL` is set (`postgres://` and `postgresql://` URLs are normalized to `postgresql+psycopg://`); this is the production path and survives restarts/deploys.
+- **SQLite** at `WORKBENCH_DATA_DIR/workbench.sqlite3` otherwise (local development/tests). Legacy JSON files (`agents.json`, `suites.json`, `custom_tasks.json`, `runs/*.json`) are migrated automatically on first startup.
+- Agent API keys are stored server-side and never returned to the browser. When `WORKBENCH_ENCRYPTION_KEY` is set (Fernet key), keys are encrypted at rest (`api_key_enc`); without it they are stored server-side only.
+- Batch runs execute tasks sequentially in a background task (one active batch by default), save one `RunResult` per task, and persist progress/results so completed batches and runs survive restarts. Batches left running during a restart are marked `interrupted`.
 
 ## Deployment
 
-**Backend on Render:** use the root `render.yaml` blueprint (root directory = repo root). Set the secret `DEEPSEEK_API_KEY` (and optional `VERDICT_JUDGE_MODEL`) in the Render dashboard.
+**Backend on Render:** use the root `render.yaml` blueprint (root directory = repo root). Set the secrets in the Render dashboard:
+
+- `DEEPSEEK_API_KEY` (required for the judge)
+- `DATABASE_URL` (a managed Postgres URL, e.g. Neon free tier, for durable storage; without it the service falls back to ephemeral SQLite in `/tmp`)
+- `WORKBENCH_ENCRYPTION_KEY` (recommended Fernet key so stored agent API keys are encrypted at rest)
+
+The health/config endpoints expose `storage` (`postgres` / `sqlite`) and `durable` (`true` / `false`), and the Workbench top bar shows the active storage badge.
 
 **Frontend on Vercel:** import the repo, set **Root Directory** to `workbench/frontend` (Vite preset, build `npm run build`, output `dist`), and set `VITE_WORKBENCH_API_URL` to the Render URL. `workbench/frontend/vercel.json` adds the SPA rewrite.
 

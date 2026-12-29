@@ -2,6 +2,8 @@ import type {
   AgentInfo,
   AgentTestResponse,
   AgentsResponse,
+  BatchJob,
+  BatchListItem,
   CompareResponse,
   ConfigResponse,
   CreateAgentPayload,
@@ -112,4 +114,28 @@ export const workbenchApi = {
     request<CompareResponse>(
       `/api/compare?baseline=${encodeURIComponent(baseline)}&candidate=${encodeURIComponent(candidate)}`
     ),
+  startBatch: (payload: {
+    suite: string;
+    agent_id: string;
+    judge?: boolean;
+    judge_threshold?: number;
+    tier?: string;
+    task_ids?: string[];
+    label?: string;
+  }) =>
+    request<BatchJob>('/api/batches', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listBatches: () => request<{ batches: BatchListItem[] }>('/api/batches'),
+  getBatch: (batchId: string) =>
+    request<BatchJob>(`/api/batches/${encodeURIComponent(batchId)}`),
+  cancelBatch: (batchId: string) =>
+    request<BatchJob>(`/api/batches/${encodeURIComponent(batchId)}/cancel`, {
+      method: 'POST',
+    }),
+  deleteBatch: (batchId: string) =>
+    request<{ success: boolean }>(`/api/batches/${encodeURIComponent(batchId)}`, {
+      method: 'DELETE',
+    }),
 };

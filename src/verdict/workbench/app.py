@@ -36,6 +36,7 @@ from verdict.suites.loader import (
     suite_summary,
     validate_expected_checks,
 )
+from verdict.workbench.storage import WorkbenchStorage
 
 # Local dev loads repo-root .env; deployed environments set vars directly.
 load_dotenv()
@@ -171,6 +172,16 @@ class RunRequest(BaseModel):
     label: str | None = None
 
 
+class BatchRequest(BaseModel):
+    suite: str
+    agent_id: str
+    judge: bool = False
+    judge_threshold: float = Field(default=3.5, ge=1.0, le=5.0)
+    tier: str | None = None
+    task_ids: list[str] | None = None
+    label: str | None = None
+
+
 class AgentIn(BaseModel):
     id: str | None = None
     name: str
@@ -179,125 +190,6 @@ class AgentIn(BaseModel):
     auth_header: str = "Authorization"
     auth_scheme: str = "Bearer"
     stream: bool = False
-
-
-class WorkbenchStore:
-    """Small JSON-file store for custom tasks, agents, suites, and saved runs."""
-
-    def __init__(self, data_dir: Path) -> None:
-        self.data_dir = Path(data_dir)
-        self.runs_dir = self.data_dir / "runs"
-        self.custom_path = self.data_dir / "custom_tasks.json"
-        self.agents_path = self.data_dir / "agents.json"
-        self.suites_path = self.data_dir / "suites.json"
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.runs_dir.mkdir(parents=True, exist_ok=True)
-
-    def _read_list(self, path: Path) -> list[dict[str, Any]]:
-        if not path.exists():
-            return []
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return []
-        return payload if isinstance(payload, list) else []
-
-    def _write_list(self, path: Path, entries: list[dict[str, Any]]) -> None:
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(path)
-
-    def list_custom(self) -> list[dict[str, Any]]:
-        return self._read_list(self.custom_path)
-
-    def add_custom(self, entry: dict[str, Any]) -> None:
-        entries = self.list_custom()
-        entries.append(entry)
-        self._write_list(self.custom_path, entries)
-
-    def delete_custom(self, task_id: str) -> bool:
-        entries = self.list_custom()
-        remaining = [item for item in entries if item.get("id") != task_id]
-        if len(remaining) == len(entries):
-            return False
-        self._write_list(self.custom_path, remaining)
-        return True
-
-    def list_agents(self) -> list[dict[str, Any]]:
-        return self._read_list(self.agents_path)
-
-    def add_agent(self, entry: dict[str, Any]) -> None:
-        entries = self.list_agents()
-        entries.append(entry)
-        self._write_list(self.agents_path, entries)
-
-    def delete_agent(self, agent_id: str) -> bool:
-        entries = self.list_agents()
-        remaining = [item for item in entries if item.get("id") != agent_id]
-        if len(remaining) == len(entries):
-            return False
-        self._write_list(self.agents_path, remaining)
-        return True
-
-    def list_suites(self) -> list[dict[str, Any]]:
-        return self._read_list(self.suites_path)
-
-    def save_suite(self, entry: dict[str, Any]) -> None:
-        entries = [item for item in self.list_suites() if item.get("id") != entry.get("id")]
-        entries.append(entry)
-        self._write_list(self.suites_path, entries)
-
-    def delete_suite(self, suite_id: str) -> bool:
-        entries = self.list_suites()
-        remaining = [item for item in entries if item.get("id") != suite_id]
-        if len(remaining) == len(entries):
-            return False
-        self._write_list(self.suites_path, remaining)
-        return True
-
-    def save_run(self, record: dict[str, Any]) -> None:
-        run_path = self.runs_dir / f"{record['id']}.json"
-        tmp = run_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(run_path)
-
-    def get_run(self, run_id: str) -> dict[str, Any] | None:
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
-            return None
-        path = self.runs_dir / f"{run_id}.json"
-        if not path.exists():
-            return None
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return None
-        return payload if isinstance(payload, dict) else None
-
-    def list_runs(self) -> list[dict[str, Any]]:
-        records: list[dict[str, Any]] = []
-        for path in self.runs_dir.glob("*.json"):
-            try:
-                record = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if not isinstance(record, dict) or "id" not in record:
-                continue
-            records.append(
-                {
-                    "id": record["id"],
-                    "label": record.get("label"),
-                    "created_at": record.get("created_at"),
-                    "task_id": record.get("task_id"),
-                    "task_suite": record.get("task_suite"),
-                    "task_prompt": record.get("task_prompt"),
-                    "agent_id": record.get("agent_id"),
-                    "agent_name": record.get("agent_name", record.get("agent")),
-                    "judge": record.get("judge"),
-                    "summary": record.get("summary"),
-                }
-            )
-        records.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
-        return records
 
 
 def _build_single_task(entry: dict[str, Any]) -> Task:
@@ -387,14 +279,50 @@ async def _execute_task(
         await agent.aclose()
 
 
+def _batch_summary(job: dict[str, Any]) -> dict[str, Any]:
+    results = [item for item in (job.get("results") or []) if isinstance(item, dict)]
+    completed = len(results)
+    passed = sum(1 for item in results if item.get("passed"))
+    judge_scores = [
+        float(item["judge_score_5"])
+        for item in results
+        if isinstance(item.get("judge_score_5"), (int, float))
+    ]
+    latencies = [
+        float(item["latency_ms"])
+        for item in results
+        if isinstance(item.get("latency_ms"), (int, float))
+    ]
+    costs = [
+        float(item["cost_usd"])
+        for item in results
+        if isinstance(item.get("cost_usd"), (int, float))
+    ]
+    return {
+        "total": int(job.get("total") or 0),
+        "completed": completed,
+        "passed": passed,
+        "failed": completed - passed,
+        "pass_rate": (passed / completed) if completed else None,
+        "judge_avg_5": (sum(judge_scores) / len(judge_scores)) if judge_scores else None,
+        "latency_ms_total": sum(latencies),
+        "cost_usd_total": sum(costs),
+        "errors": sum(1 for item in results if item.get("error")),
+    }
+
+
 def create_app(*, data_dir: Path | None = None) -> FastAPI:
     """Create a workbench app with isolated storage (handy for tests)."""
-    store = WorkbenchStore(data_dir or _data_dir())
+    store = WorkbenchStorage(data_dir or _data_dir())
     per_ip_limit = int(os.getenv("WORKBENCH_RUNS_PER_HOUR", "12"))
     global_limit = int(os.getenv("WORKBENCH_GLOBAL_RUNS_PER_HOUR", "60"))
     max_concurrent = max(1, int(os.getenv("WORKBENCH_MAX_CONCURRENT_RUNS", "1")))
     max_custom_tasks = max(1, int(os.getenv("WORKBENCH_MAX_CUSTOM_TASKS", "50")))
     max_task_chars = max(200, int(os.getenv("WORKBENCH_MAX_TASK_CHARS", "4000")))
+    batch_max_tasks = max(1, int(os.getenv("WORKBENCH_BATCH_MAX_TASKS", "50")))
+    batch_per_hour = max(1, int(os.getenv("WORKBENCH_BATCHES_PER_HOUR", "4")))
+    batch_global_per_hour = max(1, int(os.getenv("WORKBENCH_GLOBAL_BATCHES_PER_HOUR", "12")))
+    max_concurrent_batches = max(1, int(os.getenv("WORKBENCH_MAX_CONCURRENT_BATCHES", "1")))
     rate_window_seconds = max(60.0, float(os.getenv("WORKBENCH_RATE_WINDOW_SECONDS", "3600")))
 
     app = FastAPI(
@@ -417,6 +345,20 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     ip_events: dict[str, deque[float]] = defaultdict(deque)
     active_runs = 0
     window_seconds = rate_window_seconds
+    batch_events: deque[float] = deque()
+    batch_ip_events: dict[str, deque[float]] = defaultdict(deque)
+    active_batches = 0
+    batch_jobs: dict[str, dict[str, Any]] = {}
+    batch_tasks: set[asyncio.Task[Any]] = set()
+
+    # Mark batches left running by a previous process as interrupted.
+    for stale in store.list_batches():
+        if stale.get("status") in {"queued", "running"}:
+            stale["status"] = "interrupted"
+            stale["error"] = "Batch interrupted by a service restart."
+            stale["completed_at"] = stale.get("completed_at") or _utc_now()
+            stale["summary"] = _batch_summary(stale)
+            store.save_batch(stale)
 
     def _prune(events: deque[float], now: float) -> None:
         while events and now - events[0] > window_seconds:
@@ -463,6 +405,41 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         async with rate_lock:
             active_runs = max(0, active_runs - 1)
 
+    async def _acquire_batch_slot(request: Request) -> None:
+        nonlocal active_batches
+        ip = _client_key(request)
+        async with rate_lock:
+            now = time.monotonic()
+            _prune(batch_events, now)
+            _prune(batch_ip_events[ip], now)
+            if active_batches >= max_concurrent_batches:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Another batch run is already in progress. Try again when it finishes.",
+                )
+            if len(batch_events) >= batch_global_per_hour:
+                retry_after = max(1, int(window_seconds - (now - batch_events[0])))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Demo-wide batch limit reached. Try again in about {retry_after // 60 + 1} minutes.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            if len(batch_ip_events[ip]) >= batch_per_hour:
+                retry_after = max(1, int(window_seconds - (now - batch_ip_events[ip][0])))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Batch limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            batch_events.append(now)
+            batch_ip_events[ip].append(now)
+            active_batches += 1
+
+    async def _release_batch_slot() -> None:
+        nonlocal active_batches
+        async with rate_lock:
+            active_batches = max(0, active_batches - 1)
+
     def _suite_summaries() -> list[dict[str, Any]]:
         return [suite_summary(item) for item in store.list_suites()]
 
@@ -491,6 +468,138 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                     return entry, {"id": suite["id"], "judge": suite.get("judge")}
         return None
 
+    async def _execute_entry(
+        entry: dict[str, Any],
+        suite_context: dict[str, Any],
+        agent_config: dict[str, Any],
+        *,
+        judge: bool,
+        judge_threshold: float,
+        label: str | None = None,
+        batch_id: str | None = None,
+    ) -> tuple[dict[str, Any], RunResult]:
+        task = _build_single_task(entry)
+        result = await _execute_task(
+            task,
+            agent_id=str(agent_config["id"]),
+            agent_config=agent_config,
+            suite_context=suite_context,
+            judge=judge,
+            judge_threshold=judge_threshold,
+        )
+        run_id = f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        summary = summarize_result(result)
+        record = {
+            "id": run_id,
+            "label": (label or "").strip() or f"{task.id} \u00b7 {_utc_now()[:19]} UTC",
+            "created_at": _utc_now(),
+            "task_id": task.id,
+            "task_suite": suite_context.get("id"),
+            "task_prompt": task.input.get("message") or "",
+            "task_turns": task.input.get("turns"),
+            "agent_id": str(agent_config["id"]),
+            "agent_name": agent_config.get("name") or str(agent_config["id"]),
+            "judge": judge,
+            "judge_threshold": judge_threshold,
+            "agent": result.agent,
+            "suite": result.suite,
+            "summary": summary,
+            "result": result.model_dump(mode="json"),
+        }
+        if batch_id:
+            record["batch_id"] = batch_id
+        store.save_run(record)
+        return record, result
+
+    async def _run_batch(
+        job_id: str,
+        suite_cfg: dict[str, Any],
+        entries: list[dict[str, Any]],
+        agent_config: dict[str, Any],
+        *,
+        judge: bool,
+        judge_threshold: float,
+        label: str,
+    ) -> None:
+        job = batch_jobs[job_id]
+        job["status"] = "running"
+        job["started_at"] = _utc_now()
+        store.save_batch(job)
+        suite_context = {"id": suite_cfg["id"], "judge": suite_cfg.get("judge")}
+        try:
+            for entry in entries:
+                if job.get("cancel_requested"):
+                    job["status"] = "cancelled"
+                    job["cancelled_at"] = _utc_now()
+                    break
+                task_id = entry["id"]
+                job["current_task_id"] = task_id
+                store.save_batch(job)
+                try:
+                    record, _result = await _execute_entry(
+                        entry,
+                        suite_context,
+                        agent_config,
+                        judge=judge,
+                        judge_threshold=judge_threshold,
+                        label=f"{label} \u00b7 {task_id}",
+                        batch_id=job_id,
+                    )
+                    summary = record["summary"]
+                    item = {
+                        "run_id": record["id"],
+                        "task_id": task_id,
+                        "passed": summary.get("passed"),
+                        "deterministic_passed": summary.get("deterministic_passed"),
+                        "deterministic_passed_count": summary.get("deterministic_passed_count"),
+                        "deterministic_total": summary.get("deterministic_total"),
+                        "judge_score_5": summary.get("judge_score_5"),
+                        "judge_passed": summary.get("judge_passed"),
+                        "failed_metrics": summary.get("failed_metrics") or [],
+                        "latency_ms": summary.get("latency_ms"),
+                        "cost_usd": summary.get("cost_usd"),
+                        "error": None,
+                    }
+                except Exception as exc:
+                    detail = (
+                        str(exc.detail)
+                        if isinstance(exc, HTTPException)
+                        else f"{type(exc).__name__}: {exc}"
+                    )
+                    item = {
+                        "run_id": None,
+                        "task_id": task_id,
+                        "passed": False,
+                        "deterministic_passed": False,
+                        "deterministic_passed_count": 0,
+                        "deterministic_total": 0,
+                        "judge_score_5": None,
+                        "judge_passed": None,
+                        "failed_metrics": [],
+                        "latency_ms": None,
+                        "cost_usd": None,
+                        "error": detail,
+                    }
+                job["results"].append(item)
+                job["completed"] = len(job["results"])
+                job["passed"] = sum(1 for result in job["results"] if result.get("passed"))
+                job["current_task_id"] = None
+                job["summary"] = _batch_summary(job)
+                store.save_batch(job)
+                await asyncio.sleep(0)
+            else:
+                job["status"] = "completed"
+                job["completed_at"] = _utc_now()
+        except Exception as exc:
+            job["status"] = "failed"
+            job["error"] = f"{type(exc).__name__}: {exc}"
+            job["completed_at"] = _utc_now()
+        finally:
+            job["current_task_id"] = None
+            job["summary"] = _batch_summary(job)
+            store.save_batch(job)
+            await _release_batch_slot()
+
     @app.get("/health")
     async def health() -> dict[str, Any]:
         return {
@@ -502,11 +611,16 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     async def config() -> dict[str, Any]:
         return {
             "judge_available": _judge_available(),
+            "storage": store.backend_name,
+            "durable": store.durable,
             "limits": {
                 "runs_per_hour_per_ip": per_ip_limit,
                 "runs_per_hour_global": global_limit,
                 "max_concurrent_runs": max_concurrent,
                 "max_custom_tasks": max_custom_tasks,
+                "batches_per_hour_per_ip": batch_per_hour,
+                "max_batch_tasks": batch_max_tasks,
+                "max_concurrent_batches": max_concurrent_batches,
             },
         }
 
@@ -734,35 +848,14 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
 
         await _acquire_run_slot(request)
         try:
-            task = _build_single_task(entry)
-            result = await _execute_task(
-                task,
-                agent_id=payload.agent_id,
-                agent_config=agent_config,
-                suite_context=suite_context,
+            record, _result = await _execute_entry(
+                entry,
+                suite_context,
+                agent_config,
                 judge=use_judge,
                 judge_threshold=payload.judge_threshold,
+                label=payload.label,
             )
-            run_id = f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
-            summary = summarize_result(result)
-            record = {
-                "id": run_id,
-                "label": (payload.label or "").strip() or f"{task.id} \u00b7 {_utc_now()[:19]} UTC",
-                "created_at": _utc_now(),
-                "task_id": task.id,
-                "task_suite": suite_context.get("id"),
-                "task_prompt": task.input.get("message") or "",
-                "task_turns": task.input.get("turns"),
-                "agent_id": payload.agent_id,
-                "agent_name": agent_config.get("name") or payload.agent_id,
-                "judge": use_judge,
-                "judge_threshold": payload.judge_threshold,
-                "agent": result.agent,
-                "suite": result.suite,
-                "summary": summary,
-                "result": result.model_dump(mode="json"),
-            }
-            store.save_run(record)
             return record
         finally:
             await _release_run_slot()
@@ -808,6 +901,154 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             },
             "report": report.model_dump(mode="json"),
         }
+
+    @app.post("/api/batches", status_code=202)
+    async def create_batch(payload: BatchRequest, request: Request) -> dict[str, Any]:
+        suite = next((item for item in store.list_suites() if item["id"] == payload.suite), None)
+        if suite is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Suite '{payload.suite}' not found. Import a suite first.",
+            )
+        agent_config = next(
+            (item for item in store.list_agents() if item["id"] == payload.agent_id), None
+        )
+        if agent_config is None:
+            raise HTTPException(status_code=404, detail=f"Agent '{payload.agent_id}' not found.")
+        suite_tasks = list(suite.get("tasks") or [])
+        tasks = list(suite_tasks)
+        if payload.tier:
+            allowed = set((suite.get("tiers") or {}).get(payload.tier) or [])
+            if not allowed:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unknown tier '{payload.tier}' for suite '{suite['id']}'.",
+                )
+            tasks = [item for item in tasks if item["id"] in allowed]
+        if payload.task_ids:
+            known = {item["id"] for item in suite_tasks}
+            unknown = [task_id for task_id in payload.task_ids if task_id not in known]
+            if unknown:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Unknown task id(s): " + ", ".join(unknown),
+                )
+            wanted = set(payload.task_ids)
+            tasks = [item for item in tasks if item["id"] in wanted]
+        if not tasks:
+            raise HTTPException(status_code=400, detail="No tasks selected for this batch.")
+        if len(tasks) > batch_max_tasks:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Batch limited to {batch_max_tasks} tasks. Choose a tier or specify task_ids."
+                ),
+            )
+        use_judge = bool(payload.judge and suite.get("judge"))
+        if use_judge and not _judge_available():
+            raise HTTPException(
+                status_code=400,
+                detail="Judge is not configured on the server (missing LLM API key).",
+            )
+
+        await _acquire_batch_slot(request)
+        batch_id = f"batch_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        label = (payload.label or "").strip() or f"{suite.get('name') or suite['id']} \u00b7 {payload.tier or 'all tasks'}"
+        job: dict[str, Any] = {
+            "id": batch_id,
+            "created_at": _utc_now(),
+            "label": label,
+            "suite": suite["id"],
+            "suite_name": suite.get("name") or suite["id"],
+            "agent_id": str(agent_config["id"]),
+            "agent_name": agent_config.get("name") or str(agent_config["id"]),
+            "judge": use_judge,
+            "judge_threshold": payload.judge_threshold,
+            "tier": payload.tier,
+            "status": "queued",
+            "total": len(tasks),
+            "completed": 0,
+            "passed": 0,
+            "current_task_id": None,
+            "results": [],
+            "summary": _batch_summary({"results": []}),
+            "error": None,
+        }
+        batch_jobs[batch_id] = job
+        store.save_batch(job)
+        entries = _imported_suite_entries({**suite, "tasks": tasks})
+        try:
+            background = asyncio.create_task(
+                _run_batch(
+                    batch_id,
+                    suite,
+                    entries,
+                    agent_config,
+                    judge=use_judge,
+                    judge_threshold=payload.judge_threshold,
+                    label=label,
+                )
+            )
+        except Exception:
+            await _release_batch_slot()
+            raise
+        batch_tasks.add(background)
+        background.add_done_callback(batch_tasks.discard)
+        return job
+
+    @app.get("/api/batches")
+    async def list_batches(
+        limit: int = Query(default=25, ge=1, le=100),
+    ) -> dict[str, Any]:
+        merged: dict[str, dict[str, Any]] = {
+            str(item["id"]): item for item in store.list_batches() if item.get("id")
+        }
+        merged.update(batch_jobs)
+        ordered = sorted(
+            merged.values(),
+            key=lambda item: str(item.get("created_at") or ""),
+            reverse=True,
+        )
+        return {
+            "batches": [
+                {key: value for key, value in job.items() if key != "results"}
+                for job in ordered[:limit]
+            ]
+        }
+
+    @app.get("/api/batches/{batch_id}")
+    async def get_batch(batch_id: str) -> dict[str, Any]:
+        job = batch_jobs.get(batch_id) or store.get_batch(batch_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Batch not found.")
+        return job
+
+    @app.post("/api/batches/{batch_id}/cancel")
+    async def cancel_batch(batch_id: str) -> dict[str, Any]:
+        job = batch_jobs.get(batch_id)
+        if job is None:
+            persisted = store.get_batch(batch_id)
+            if persisted is None:
+                raise HTTPException(status_code=404, detail="Batch not found.")
+            return persisted
+        if job.get("status") in {"queued", "running"}:
+            job["cancel_requested"] = True
+            store.save_batch(job)
+        return job
+
+    @app.delete("/api/batches/{batch_id}")
+    async def delete_batch(batch_id: str) -> dict[str, Any]:
+        job = batch_jobs.get(batch_id)
+        if job is not None and job.get("status") in {"queued", "running"}:
+            raise HTTPException(
+                status_code=409,
+                detail="Cancel the running batch before deleting it.",
+            )
+        deleted = store.delete_batch(batch_id)
+        batch_jobs.pop(batch_id, None)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Batch not found.")
+        return {"success": True}
 
     return app
 

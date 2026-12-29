@@ -34,11 +34,16 @@ export interface TasksResponse {
 
 export interface ConfigResponse {
   judge_available: boolean;
+  storage: string;
+  durable: boolean;
   limits: {
     runs_per_hour_per_ip: number;
     runs_per_hour_global: number;
     max_concurrent_runs: number;
     max_custom_tasks: number;
+    batches_per_hour_per_ip: number;
+    max_batch_tasks: number;
+    max_concurrent_batches: number;
   };
 }
 
@@ -126,6 +131,7 @@ export interface RunListItem {
   created_at: string;
   task_id: string;
   task_suite?: string | null;
+  batch_id?: string | null;
   task_prompt: string;
   agent_id?: string;
   agent_name?: string;
@@ -239,3 +245,59 @@ export interface AgentTestResponse {
   latency_ms?: number | null;
   output?: unknown;
 }
+
+export interface BatchResultItem {
+  run_id: string | null;
+  task_id: string;
+  passed: boolean;
+  deterministic_passed: boolean;
+  deterministic_passed_count: number;
+  deterministic_total: number;
+  judge_score_5?: number | null;
+  judge_passed?: boolean | null;
+  failed_metrics: string[];
+  latency_ms?: number | null;
+  cost_usd?: number | null;
+  error?: string | null;
+}
+
+export interface BatchSummary {
+  total: number;
+  completed: number;
+  passed: number;
+  failed: number;
+  pass_rate?: number | null;
+  judge_avg_5?: number | null;
+  latency_ms_total: number;
+  cost_usd_total: number;
+  errors: number;
+}
+
+export type BatchStatus = 'queued' | 'running' | 'completed' | 'cancelled' | 'failed' | 'interrupted';
+
+export interface BatchJob {
+  id: string;
+  created_at: string;
+  label: string;
+  suite: string;
+  suite_name: string;
+  agent_id: string;
+  agent_name: string;
+  judge: boolean;
+  judge_threshold: number;
+  tier?: string | null;
+  status: BatchStatus;
+  total: number;
+  completed: number;
+  passed: number;
+  current_task_id?: string | null;
+  results: BatchResultItem[];
+  summary: BatchSummary;
+  error?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  cancelled_at?: string | null;
+  cancel_requested?: boolean;
+}
+
+export type BatchListItem = Omit<BatchJob, 'results'>;

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ApiError, workbenchApi } from './api';
 import type {
   AgentInfo,
+  BatchJob,
+  BatchListItem,
   ConfigResponse,
   RunListItem,
   RunRecord,
@@ -10,12 +12,13 @@ import type {
   WorkbenchTask,
 } from './types';
 import { AgentsPanel } from './components/AgentsPanel';
+import { BatchPanel } from './components/BatchPanel';
 import { CompareView } from './components/CompareView';
 import { RunDetail } from './components/RunDetail';
 import { SuitesPanel } from './components/SuitesPanel';
 import { formatDate, formatMs, formatScore } from './format';
 
-type MainTab = 'run' | 'history' | 'compare' | 'agents' | 'suites';
+type MainTab = 'run' | 'history' | 'compare' | 'agents' | 'suites' | 'batch';
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -257,6 +260,9 @@ export default function App() {
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [suiteFilter, setSuiteFilter] = useState('all');
   const [runs, setRuns] = useState<RunListItem[]>([]);
+  const [batches, setBatches] = useState<BatchListItem[]>([]);
+  const [selectedBatch, setSelectedBatch] = useState<BatchJob | null>(null);
+  const [batchError, setBatchError] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -316,15 +322,95 @@ export default function App() {
     });
   };
 
+  const refreshBatches = async () => {
+    const data = await workbenchApi.listBatches();
+    setBatches(data.batches);
+  };
+
+  const selectBatch = async (batchId: string) => {
+    setTab('batch');
+    setBatchError('');
+    try {
+      const job = await workbenchApi.getBatch(batchId);
+      setSelectedBatch(job);
+    } catch (err) {
+      setBatchError(errorMessage(err));
+    }
+  };
+
+  const startBatch = async (suiteId: string, tier?: string) => {
+    setBatchError('');
+    setTab('batch');
+    if (!selectedAgent) {
+      setBatchError('Connect an agent in the Agents tab before running a batch.');
+      return;
+    }
+    const suite = suites.find((item) => item.id === suiteId);
+    if (!suite) {
+      setBatchError('Suite not found. Refresh and try again.');
+      return;
+    }
+    const count = tier
+      ? Array.isArray(suite.tiers?.[tier])
+        ? suite.tiers[tier].length
+        : 0
+      : suite.task_count;
+    const message = `Run ${count} task${count === 1 ? '' : 's'} sequentially against ${selectedAgent.name}? Live agent calls and judge costs apply.`;
+    if (!window.confirm(message)) return;
+    const threshold = Number(judgeThreshold);
+    if (!Number.isFinite(threshold) || threshold < 1 || threshold > 5) {
+      setBatchError('Judge threshold must be between 1.0 and 5.0.');
+      return;
+    }
+    const useJudge = judgeEnabled && Boolean(config?.judge_available) && Boolean(suite.has_judge);
+    try {
+      const job = await workbenchApi.startBatch({
+        suite: suite.id,
+        agent_id: selectedAgent.id,
+        judge: useJudge,
+        judge_threshold: threshold,
+        tier: tier || undefined,
+        label: `${suite.name} ? ${tier || 'all tasks'}`,
+      });
+      setSelectedBatch(job);
+      await refreshBatches();
+    } catch (err) {
+      setBatchError(errorMessage(err));
+    }
+  };
+
+  const cancelBatch = async (batchId: string) => {
+    try {
+      await workbenchApi.cancelBatch(batchId);
+      const job = await workbenchApi.getBatch(batchId);
+      setSelectedBatch(job);
+      await refreshBatches();
+    } catch (err) {
+      setBatchError(errorMessage(err));
+    }
+  };
+
+  const deleteBatch = async (batchId: string) => {
+    if (!window.confirm('Delete this batch record? Individual task runs remain in history.')) return;
+    try {
+      await workbenchApi.deleteBatch(batchId);
+      if (selectedBatch?.id === batchId) setSelectedBatch(null);
+      await refreshBatches();
+    } catch (err) {
+      setBatchError(errorMessage(err));
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [configData, tasksData, runsData, agentsData] = await Promise.all([
+        const [configData, tasksData, runsData, agentsData, batchesData] = await Promise.all([
           workbenchApi.getConfig(),
           workbenchApi.listTasks(),
           workbenchApi.listRuns(),
           workbenchApi.listAgents(),
+          workbenchApi.listBatches(),
         ]);
         if (cancelled) return;
         setConfig(configData);
@@ -334,6 +420,7 @@ export default function App() {
         setSuites(tasksData.suites || []);
         setRuns(runsData.runs);
         setAgents(agentsData.agents);
+        setBatches(batchesData.batches);
         const initialAgent = agentsData.agents[0]?.id || '';
         setSelectedAgentId(initialAgent);
         const initial = pickDefaultTask(tasksData.tasks);
@@ -348,6 +435,30 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!selectedBatch) return;
+    if (selectedBatch.status !== 'queued' && selectedBatch.status !== 'running') return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = await workbenchApi.getBatch(selectedBatch.id);
+        if (cancelled) return;
+        setSelectedBatch(latest);
+        if (latest.status !== 'queued' && latest.status !== 'running') {
+          await refreshBatches();
+          await refreshRuns();
+        }
+      } catch {
+        // Ignore transient polling errors; the next tick retries.
+      }
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBatch?.id, selectedBatch?.status]);
 
   const categories = useMemo(() => {
     const values = new Set<string>();
@@ -506,6 +617,10 @@ export default function App() {
               <span className={`pill ${config.judge_available ? 'pill-pass' : 'pill-neutral'}`}>
                 judge {config.judge_available ? 'ready' : 'unavailable'}
               </span>
+              <span className={`pill ${config.durable ? 'pill-pass' : 'pill-neutral'}`}>
+                storage {config.storage}
+                {config.durable ? ' (durable)' : ' (local)'}
+              </span>
               <span className="summary-chip">
                 {config.limits.runs_per_hour_per_ip} runs/hour · {config.limits.max_concurrent_runs} concurrent
               </span>
@@ -655,6 +770,15 @@ export default function App() {
               onClick={() => setTab('suites')}
             >
               Suites ({suites.length})
+            </button>
+            <button
+              className={tab === 'batch' ? 'main-tab active' : 'main-tab'}
+              onClick={() => {
+                setTab('batch');
+                void refreshBatches();
+              }}
+            >
+              Batch ({batches.length})
             </button>
           </nav>
 
@@ -820,6 +944,7 @@ export default function App() {
                           <strong>{run.label}</strong>
                           <span className="chip">{run.task_id}</span>
                           {run.task_suite && <span className="chip">{run.task_suite}</span>}
+                          {run.batch_id && <span className="chip">batch</span>}
                           <span className="chip">{run.agent_name || run.agent_id || 'agent'}</span>
                         </div>
                         <div className="meta-line">
@@ -861,6 +986,20 @@ export default function App() {
                 await loadTasks();
               }}
               onUseSuite={useSuite}
+              onRunBatch={startBatch}
+            />
+          )}
+
+          {tab === 'batch' && (
+            <BatchPanel
+              batches={batches}
+              selectedBatch={selectedBatch}
+              error={batchError}
+              onSelectBatch={selectBatch}
+              onCancel={cancelBatch}
+              onDelete={deleteBatch}
+              onInspectRun={(runId) => void inspectRun(runId)}
+              onRefresh={refreshBatches}
             />
           )}
         </main>
