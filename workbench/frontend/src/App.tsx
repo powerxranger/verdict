@@ -575,6 +575,17 @@ export default function App() {
     }
   };
 
+  const deleteRun = async (runId: string) => {
+    if (!window.confirm('Delete this saved run?')) return;
+    try {
+      await workbenchApi.deleteRun(runId);
+      if (currentRun?.id === runId) setCurrentRun(null);
+      await refreshRuns();
+    } catch (err) {
+      setRunError(errorMessage(err));
+    }
+  };
+
   const deleteCustomTask = async (task: WorkbenchTask) => {
     if (!task.custom) return;
     if (!window.confirm(`Delete custom task "${task.id}"?`)) return;
@@ -955,9 +966,20 @@ export default function App() {
                         </div>
                         <div className="history-prompt">{run.task_prompt}</div>
                       </div>
-                      <button className="secondary-button" onClick={() => void inspectRun(run.id)}>
-                        Inspect
-                      </button>
+                      <div className="agent-actions">
+                        <button
+                          className="secondary-button compact"
+                          onClick={() => void inspectRun(run.id)}
+                        >
+                          Inspect
+                        </button>
+                        <button
+                          className="secondary-button compact danger"
+                          onClick={() => void deleteRun(run.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

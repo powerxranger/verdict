@@ -2,12 +2,12 @@
 
 A small interactive workbench on top of Verdict: connect an agent, import a suite, run tasks live, inspect results, and compare versions.
 
-- **Agents:** connect any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport), test the connection, delete agents
+- **Agents:** connect any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport), test the connection, edit and delete agents
 - **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites
 - **Tasks:** filter by suite/category, search, add and delete custom tasks
 - **Run & inspect:** run one task live through the selected agent; inspect deterministic metrics, judge rubric/rationales, trace steps, and output
 - **Batch runs:** execute a whole suite (or a named tier like `smoke`) sequentially against the selected agent with live progress, per-task inspect links, pass rate, judge average, cancel/delete, and persisted batch history
-- **History + Compare:** saved runs and run-to-run comparisons (regressions, judge deltas, metric/split deltas)
+- **History + Compare:** saved runs (inspect, export JSON, delete) and run-to-run comparisons (regressions, judge deltas, metric/split deltas)
 - **Durable storage:** agents, suites, custom tasks, runs, and batches persist in Postgres via `DATABASE_URL` (SQLite fallback for local dev); agent API keys are encrypted at rest when `WORKBENCH_ENCRYPTION_KEY` is set
 
 ## Custom HTTP agent contract
@@ -179,6 +179,7 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `DELETE` | `/api/suites/{id}` | Delete an imported suite |
 | `GET` | `/api/agents` | Connected agents (secrets redacted) |
 | `POST` | `/api/agents` | Add a custom HTTP agent |
+| `PUT` | `/api/agents/{id}` | Update an agent (name, URL, auth, stream mode, rotate/clear key) |
 | `DELETE` | `/api/agents/{id}` | Delete an agent |
 | `POST` | `/api/agents/{id}/test` | Send a ping task and report connection status |
 | `GET` | `/api/tasks` | Imported suite tasks + custom tasks |
@@ -187,6 +188,7 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `GET` | `/api/runs` | Saved run summaries |
 | `POST` | `/api/runs` | Run one task live (`task_id`, `suite`, `agent_id`, optional judge) |
 | `GET` | `/api/runs/{id}` | Full saved run (trace, metrics, output) |
+| `DELETE` | `/api/runs/{id}` | Delete a saved run |
 | `GET` | `/api/compare?baseline=&candidate=` | Verdict comparison report |
 | `POST` | `/api/batches` | Start a background batch run (`suite`, `agent_id`, optional `tier` / `task_ids` / `judge`) |
 | `GET` | `/api/batches` | Recent batch summaries (newest first) |

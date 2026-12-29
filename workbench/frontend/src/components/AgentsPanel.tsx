@@ -17,6 +17,7 @@ export function AgentsPanel({
   onAgentsChanged: () => Promise<void>;
   onSelectAgent: (agentId: string) => void;
 }) {
+  const [editingId, setEditingId] = useState('');
   const [id, setId] = useState('');
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -29,7 +30,32 @@ export function AgentsPanel({
   const [testingId, setTestingId] = useState('');
   const [testResults, setTestResults] = useState<Record<string, AgentTestResponse>>({});
 
-  const addAgent = async (event: React.FormEvent) => {
+  const resetForm = () => {
+    setEditingId('');
+    setId('');
+    setName('');
+    setBaseUrl('');
+    setApiKey('');
+    setAuthHeader('Authorization');
+    setAuthScheme('Bearer');
+    setTransport('json');
+    setFormError('');
+  };
+
+  const startEdit = (agent: AgentInfo) => {
+    setEditingId(agent.id);
+    setId(agent.id);
+    setName(agent.name);
+    setBaseUrl(agent.base_url);
+    setApiKey('');
+    setAuthHeader(agent.auth_header || 'Authorization');
+    setAuthScheme(agent.auth_scheme || '');
+    setTransport(agent.stream ? 'sse' : 'json');
+    setFormError('');
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  };
+
+  const submitAgent = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim() || !baseUrl.trim()) {
       setFormError('Agent name and endpoint URL are required.');
@@ -38,22 +64,27 @@ export function AgentsPanel({
     setSaving(true);
     setFormError('');
     try {
-      await workbenchApi.createAgent({
-        id: id.trim() || undefined,
-        name: name.trim(),
-        base_url: baseUrl.trim(),
-        api_key: apiKey.trim() || undefined,
-        auth_header: authHeader.trim() || 'Authorization',
-        auth_scheme: authScheme.trim(),
-        stream: transport === 'sse',
-      });
-      setId('');
-      setName('');
-      setBaseUrl('');
-      setApiKey('');
-      setAuthHeader('Authorization');
-      setAuthScheme('Bearer');
-      setTransport('json');
+      if (editingId) {
+        await workbenchApi.updateAgent(editingId, {
+          name: name.trim(),
+          base_url: baseUrl.trim(),
+          api_key: apiKey.trim() || undefined,
+          auth_header: authHeader.trim() || 'Authorization',
+          auth_scheme: authScheme.trim(),
+          stream: transport === 'sse',
+        });
+      } else {
+        await workbenchApi.createAgent({
+          id: id.trim() || undefined,
+          name: name.trim(),
+          base_url: baseUrl.trim(),
+          api_key: apiKey.trim() || undefined,
+          auth_header: authHeader.trim() || 'Authorization',
+          auth_scheme: authScheme.trim(),
+          stream: transport === 'sse',
+        });
+      }
+      resetForm();
       await onAgentsChanged();
     } catch (err) {
       setFormError(errorMessage(err));
@@ -78,10 +109,10 @@ export function AgentsPanel({
   };
 
   const deleteAgent = async (agent: AgentInfo) => {
-    if (agent.built_in) return;
     if (!window.confirm(`Delete agent "${agent.name}"?`)) return;
     try {
       await workbenchApi.deleteAgent(agent.id);
+      if (editingId === agent.id) resetForm();
       await onAgentsChanged();
     } catch (err) {
       setFormError(errorMessage(err));
@@ -133,7 +164,7 @@ export function AgentsPanel({
                     onClick={() => void testConnection(agent)}
                     disabled={testingId === agent.id}
                   >
-                    {testingId === agent.id ? 'Testing…' : 'Test connection'}
+                    {testingId === agent.id ? 'Testing...' : 'Test connection'}
                   </button>
                   <button
                     className="secondary-button compact"
@@ -141,32 +172,43 @@ export function AgentsPanel({
                   >
                     Use in Run
                   </button>
-                  {!agent.built_in && (
-                    <button
-                      className="secondary-button compact danger"
-                      onClick={() => void deleteAgent(agent)}
-                    >
-                      Delete
-                    </button>
-                  )}
+                  <button
+                    className="secondary-button compact"
+                    onClick={() => startEdit(agent)}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    className="secondary-button compact danger"
+                    onClick={() => void deleteAgent(agent)}
+                  >
+                    Delete
+                  </button>
                 </div>
               </div>
             );
           })}
+          {agents.length === 0 && (
+            <div className="empty-note">
+              No agents connected yet. Add an HTTP agent below to start evaluating.
+            </div>
+          )}
         </div>
       </section>
 
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h3>Connect an HTTP agent</h3>
+            <h3>{editingId ? `Edit agent: ${editingId}` : 'Connect an HTTP agent'}</h3>
             <p className="muted small">
-              API keys are stored server-side and never returned to the browser. Local/private endpoints are
-              blocked in production unless <code>WORKBENCH_ALLOW_PRIVATE_AGENT_URLS=true</code>.
+              API keys are stored server-side (encrypted at rest when{' '}
+              <code>WORKBENCH_ENCRYPTION_KEY</code> is configured) and never returned to the browser. Local/private
+              endpoints are blocked in production unless{' '}
+              <code>WORKBENCH_ALLOW_PRIVATE_AGENT_URLS=true</code>.
             </p>
           </div>
         </div>
-        <form className="agent-form" onSubmit={addAgent}>
+        <form className="agent-form" onSubmit={submitAgent}>
           <div className="form-grid">
             <label>
               <span>Name</span>
@@ -178,11 +220,12 @@ export function AgentsPanel({
               />
             </label>
             <label>
-              <span>Agent ID (optional)</span>
+              <span>Agent ID {editingId ? '(fixed)' : '(optional)'}</span>
               <input
                 value={id}
                 onChange={(event) => setId(event.target.value)}
                 placeholder="recipe-agent"
+                disabled={Boolean(editingId)}
               />
             </label>
           </div>
@@ -196,12 +239,12 @@ export function AgentsPanel({
             />
           </label>
           <label>
-            <span>API key (optional)</span>
+            <span>API key {editingId ? '(leave blank to keep current key)' : '(optional)'}</span>
             <input
               type="password"
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              placeholder="Stored server-side, never shown again"
+              placeholder={editingId ? 'Leave blank to keep the existing key' : 'Stored server-side, never shown again'}
             />
           </label>
           <div className="form-grid">
@@ -234,8 +277,13 @@ export function AgentsPanel({
           </label>
           {formError && <div className="error-box">{formError}</div>}
           <div className="modal-actions">
+            {editingId && (
+              <button type="button" className="secondary-button" onClick={resetForm} disabled={saving}>
+                Cancel
+              </button>
+            )}
             <button type="submit" className="primary-button" disabled={saving}>
-              {saving ? 'Adding…' : 'Add agent'}
+              {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add agent'}
             </button>
           </div>
         </form>

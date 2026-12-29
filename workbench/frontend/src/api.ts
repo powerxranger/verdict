@@ -87,6 +87,22 @@ export const workbenchApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateAgent: (
+    agentId: string,
+    payload: {
+      name?: string;
+      base_url?: string;
+      api_key?: string;
+      clear_api_key?: boolean;
+      auth_header?: string;
+      auth_scheme?: string;
+      stream?: boolean;
+    }
+  ) =>
+    request<{ agent: AgentInfo }>(`/api/agents/${encodeURIComponent(agentId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
   deleteAgent: (agentId: string) =>
     request<{ success: boolean }>(`/api/agents/${encodeURIComponent(agentId)}`, {
       method: 'DELETE',
@@ -98,6 +114,10 @@ export const workbenchApi = {
   listRuns: () => request<{ runs: RunListItem[] }>('/api/runs'),
   getRun: (runId: string) =>
     request<RunRecord>(`/api/runs/${encodeURIComponent(runId)}`),
+  deleteRun: (runId: string) =>
+    request<{ success: boolean }>(`/api/runs/${encodeURIComponent(runId)}`, {
+      method: 'DELETE',
+    }),
   runTask: (payload: {
     task_id: string;
     suite?: string;

@@ -7,7 +7,7 @@ An agent-agnostic evaluation harness for LLM agents: connect an HTTP agent, impo
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Verdict contains no agent-specific adapters, suites, or rubrics in the codebase. Agents are connected through the Workbench (or CLI) over a generic JSON / SSE HTTP contract, and suites — tasks, declarative checks, tiers, judge rubric — are imported as JSON through the UI. The live demo connects Roamly AI through that flow; its eval endpoint and suite file live in the [Roamly repo](https://github.com/powerxranger/roamly-ai/tree/main/eval).
+Verdict contains no agent-specific adapters, suites, or rubrics in the codebase. Agents are connected through the Workbench (or CLI) over a generic JSON / SSE HTTP contract, and suites — tasks, declarative checks, tiers, judge rubric — are imported as JSON through the UI. The live demo connects Roamly AI through that flow; its eval endpoint and suite file live in the [Roamly repo](https://github.com/powerxranger/roamly-ai/tree/main/eval). A second deterministic [Recipe Agent](https://github.com/powerxranger/recipe-agent) proves portability through the same UI contract. See [DEMO.md](DEMO.md) for the interview walkthrough.
 
 ## Features
 
@@ -16,20 +16,21 @@ Verdict contains no agent-specific adapters, suites, or rubrics in the codebase.
 - **Trace-aware:** captures step timelines, timings, tool calls, latency, usage, and optional `cost_usd`
 - **Deterministic first:** declarative checks (`equals`, `contains_all`, `non_empty`, ...) plus an optional rubric judge
 - **UI + CLI:** interactive Workbench (React/Vite + FastAPI) and the same runner from the CLI
-- **Workbench production path:** durable Postgres/SQLite storage, encrypted agent keys at rest, background batch suite runs with live progress
+- **Workbench production path:** durable Postgres/SQLite storage, encrypted agent keys at rest, background batch suite runs with live progress, edit/delete agents and runs, export run JSON
 - **Reports + comparison:** JSONL, Markdown, self-contained HTML, regression comparison, pass^k trials, judge calibration
 
 ## Workbench
 
 Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.onrender.com)
 
-The Workbench has five surfaces:
+The Workbench has six surfaces:
 
 1. **Agents** — connect HTTP agents (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport) and test connections
 2. **Suites** — import suite JSON files (paste or upload file), inspect/delete imported suites
 3. **Tasks + Run & inspect** — filter by suite/category, add custom tasks, run live, inspect trace steps, deterministic metrics, judge rubric, and output
 4. **History** — saved runs with pass/fail, deterministic counts, judge scores, latency
 5. **Compare** — metric/task/split deltas and regressions between runs
+6. **Batch** ? run a whole suite or a named tier sequentially with live progress, per-task results, judge averages, cancel/delete
 
 ```bash
 uv sync
@@ -198,7 +199,7 @@ No live LLM key or external agent is required in CI.
 3. Remove all agent-specific code from Verdict; agents are configured purely through the UI (done)
 4. Durable storage for agents, suites, runs, and batches (Postgres/SQLite) + encrypted API keys at rest (done)
 5. Batch suite runs with live progress (done)
-6. Small second reference agent proving portability end-to-end
+6. ~~Small second reference agent ([Recipe Agent](https://github.com/powerxranger/recipe-agent)) proving portability end-to-end~~ (done)
 
 ## License
 

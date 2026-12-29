@@ -173,6 +173,20 @@ export function RunDetail({ run }: { run: RunRecord }) {
           )}
           <span className="summary-chip">{formatMs(summary.latency_ms)}</span>
           <span className="summary-chip">{formatUsd(summary.cost_usd)}</span>
+          <button
+            className="secondary-button compact"
+            onClick={() => {
+              const blob = new Blob([JSON.stringify(run, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const anchor = document.createElement('a');
+              anchor.href = url;
+              anchor.download = `${run.id}.json`;
+              anchor.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            Export JSON
+          </button>
         </div>
       </div>
 

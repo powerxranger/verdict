@@ -680,3 +680,57 @@ def test_summarize_result_prefers_headline_judge_metric() -> None:
     assert custom["judge_score_5"] == 4.0
     assert custom["judge_passed"] is True
     assert custom["passed"] is True
+
+
+def test_update_agent_and_delete_run(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    _install_fake_http_agent(monkeypatch, {"answer": "Lentil soup"})
+    client = _client(tmp_path, monkeypatch)
+    _create_agent(client)
+
+    updated = client.put(
+        "/api/agents/recipe-agent",
+        json={
+            "name": "Recipe Agent v2",
+            "base_url": "https://recipes-v2.example.test/eval",
+            "stream": False,
+            "auth_scheme": "",
+            "api_key": "",
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    agent = updated.json()["agent"]
+    assert agent["name"] == "Recipe Agent v2"
+    assert agent["base_url"] == "https://recipes-v2.example.test/eval"
+    assert agent["stream"] is False
+    assert agent["has_auth"] is True
+    assert "api_key" not in agent
+    stored = WorkbenchStorage(tmp_path).list_agents()[0]
+    assert stored["api_key"] == "super-secret"
+
+    cleared = client.put("/api/agents/recipe-agent", json={"clear_api_key": True})
+    assert cleared.status_code == 200
+    assert cleared.json()["agent"]["has_auth"] is False
+
+    assert client.put("/api/agents/recipe-agent", json={"name": "  "}).status_code == 400
+    assert (
+        client.put("/api/agents/recipe-agent", json={"base_url": "ftp://nope"}).status_code
+        == 400
+    )
+    assert client.put("/api/agents/missing", json={"name": "x"}).status_code == 404
+
+    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
+    ran = client.post(
+        "/api/runs",
+        json={"task_id": "recipe-2", "suite": "recipe-eval-suite", "agent_id": "recipe-agent", "judge": False},
+    )
+    assert ran.status_code == 200
+    run_id = ran.json()["id"]
+    assert client.get("/api/runs").json()["runs"][0]["id"] == run_id
+
+    deleted = client.delete(f"/api/runs/{run_id}")
+    assert deleted.status_code == 200
+    assert deleted.json()["success"] is True
+    assert client.get(f"/api/runs/{run_id}").status_code == 404
+    assert client.get("/api/runs").json()["runs"] == []
+    assert client.delete(f"/api/runs/{run_id}").status_code == 404
