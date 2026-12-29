@@ -8,6 +8,8 @@ import type {
   CreateTaskPayload,
   RunListItem,
   RunRecord,
+  SuiteInfo,
+  SuitesResponse,
   TasksResponse,
   WorkbenchTask,
 } from './types';
@@ -58,6 +60,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const workbenchApi = {
   getConfig: () => request<ConfigResponse>('/api/config'),
   listTasks: () => request<TasksResponse>('/api/tasks'),
+  listSuites: () => request<SuitesResponse>('/api/suites'),
+  importSuite: (payload: unknown) =>
+    request<{ suite: SuiteInfo; task_count: number }>('/api/suites/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteSuite: (suiteId: string) =>
+    request<{ success: boolean }>(`/api/suites/${encodeURIComponent(suiteId)}`, {
+      method: 'DELETE',
+    }),
   createTask: (payload: CreateTaskPayload) =>
     request<{ task: WorkbenchTask }>('/api/tasks', {
       method: 'POST',
@@ -86,6 +98,7 @@ export const workbenchApi = {
     request<RunRecord>(`/api/runs/${encodeURIComponent(runId)}`),
   runTask: (payload: {
     task_id: string;
+    suite?: string;
     agent_id?: string;
     judge: boolean;
     judge_threshold?: number;

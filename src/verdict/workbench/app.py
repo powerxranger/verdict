@@ -27,10 +27,15 @@ from pydantic import BaseModel, Field
 from verdict.agents.http import HttpAgent, validate_agent_url
 from verdict.agents.roamly import DEFAULT_ROAMLY_URL, RoamlyAgent
 from verdict.compare import compare_runs
-from verdict.judge import PlanJudge, judge_results
+from verdict.judge import (
+    PlanJudge,
+    RubricJudge,
+    judge_results,
+    validate_judge_config,
+)
 from verdict.runner import run_suite
 from verdict.schemas import RunResult, Task, Trace
-from verdict.suites.generic import GenericSuite
+from verdict.suites.generic import GenericSuite, validate_declarative_checks
 from verdict.suites.roamly import RoamlySuite
 
 # Local dev loads repo-root .env; deployed environments set vars directly.
@@ -88,6 +93,74 @@ def _slugify_task_id(raw: str) -> str:
     return slug[:64].strip("-")
 
 
+def _validate_expected_checks(expected: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize a task's expected block (legacy + declarative checks)."""
+    cleaned = dict(expected or {})
+    response_type = cleaned.get("response_type")
+    if response_type is not None and response_type not in {"plan", "conversation"}:
+        raise HTTPException(
+            status_code=400,
+            detail="expected.response_type must be 'plan', 'conversation', or omitted.",
+        )
+    for key in ("must_mention", "must_not_mention"):
+        if cleaned.get(key) is None:
+            continue
+        raw = cleaned[key]
+        if not isinstance(raw, list):
+            raise HTTPException(status_code=400, detail=f"expected.{key} must be a list of strings.")
+        terms = [str(item).strip() for item in raw if str(item).strip()]
+        if len(terms) > 50:
+            raise HTTPException(
+                status_code=400, detail=f"expected.{key} supports at most 50 terms."
+            )
+        if any(len(term) > 200 for term in terms):
+            raise HTTPException(
+                status_code=400,
+                detail=f"expected.{key} terms must be 200 characters or fewer.",
+            )
+        cleaned[key] = terms
+    regex = cleaned.get("regex")
+    if regex is not None and regex != "":
+        if not isinstance(regex, str):
+            raise HTTPException(status_code=400, detail="expected.regex must be a string.")
+        if len(regex) > 500:
+            raise HTTPException(
+                status_code=400, detail="expected.regex must be 500 characters or fewer."
+            )
+        try:
+            re.compile(regex)
+        except re.error as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"expected.regex is not a valid regex: {exc}",
+            ) from exc
+    elif "regex" in cleaned:
+        cleaned.pop("regex", None)
+    fields = cleaned.get("fields")
+    if fields is not None:
+        if not isinstance(fields, dict):
+            raise HTTPException(
+                status_code=400,
+                detail="expected.fields must be an object mapping output paths to values.",
+            )
+        if len(fields) > 50:
+            raise HTTPException(
+                status_code=400, detail="expected.fields supports at most 50 paths."
+            )
+        for path in fields:
+            if not str(path).strip() or len(str(path)) > 200:
+                raise HTTPException(
+                    status_code=400,
+                    detail="expected.fields keys must be non-empty paths of 200 characters or fewer.",
+                )
+    if cleaned.get("checks") is not None:
+        try:
+            cleaned["checks"] = validate_declarative_checks(cleaned["checks"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return cleaned
+
+
 def _entry_to_task(entry: dict[str, Any]) -> Task:
     turns = entry.get("turns")
     if isinstance(turns, list) and turns:
@@ -105,7 +178,14 @@ def _entry_to_task(entry: dict[str, Any]) -> Task:
     )
 
 
-def _entry_from_task(task: Task, *, custom: bool, tier_tags: list[str]) -> dict[str, Any]:
+def _entry_from_task(
+    task: Task,
+    *,
+    custom: bool,
+    tier_tags: list[str],
+    suite: str = "roamly",
+    imported: bool = False,
+) -> dict[str, Any]:
     turns = task.input.get("turns")
     return {
         "id": task.id,
@@ -114,6 +194,9 @@ def _entry_from_task(task: Task, *, custom: bool, tier_tags: list[str]) -> dict[
         "expected": task.expected or {},
         "metadata": task.metadata or {},
         "custom": custom,
+        "imported": imported,
+        "suite": suite,
+        "ref": f"{suite}:{task.id}",
         "tier_tags": tier_tags,
     }
 
@@ -140,14 +223,23 @@ def _is_judge_metric(name: str) -> bool:
     return name == "plan_quality" or name.startswith("judge_")
 
 
+def _is_judge_result_metric(item: Any) -> bool:
+    if _is_judge_metric(item.name):
+        return True
+    return "overall_5" in (item.metadata or {})
+
+
 def summarize_result(result: RunResult) -> dict[str, Any]:
     """Small at-a-glance summary extracted from one RunResult."""
-    deterministic = [m for m in result.metrics if not _is_judge_metric(m.name)]
+    deterministic = [m for m in result.metrics if not _is_judge_result_metric(m)]
     det_scored = [m for m in deterministic if m.passed is not None]
     det_passed = bool(det_scored) and all(m.passed for m in det_scored)
     failed = [m.name for m in result.metrics if m.passed is False]
 
-    judge_metric = next((m for m in result.metrics if m.name == "plan_quality"), None)
+    judge_metric = next(
+        (m for m in result.metrics if _is_judge_result_metric(m)),
+        None,
+    )
     judge_passed: bool | None = None
     judge_score_5: float | None = None
     judge_error: str | None = None
@@ -201,6 +293,7 @@ class CustomTaskIn(BaseModel):
 
 class RunRequest(BaseModel):
     task_id: str
+    suite: str | None = None
     agent_id: str = "roamly"
     judge: bool = True
     judge_threshold: float = Field(default=3.5, ge=1.0, le=5.0)
@@ -218,13 +311,14 @@ class AgentIn(BaseModel):
 
 
 class WorkbenchStore:
-    """Small JSON-file store for custom tasks, agents, and saved runs."""
+    """Small JSON-file store for custom tasks, agents, suites, and saved runs."""
 
     def __init__(self, data_dir: Path) -> None:
         self.data_dir = Path(data_dir)
         self.runs_dir = self.data_dir / "runs"
         self.custom_path = self.data_dir / "custom_tasks.json"
         self.agents_path = self.data_dir / "agents.json"
+        self.suites_path = self.data_dir / "suites.json"
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.runs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -288,6 +382,36 @@ class WorkbenchStore:
         self._write_agents(remaining)
         return True
 
+    def _read_suites(self) -> list[dict[str, Any]]:
+        if not self.suites_path.exists():
+            return []
+        try:
+            payload = json.loads(self.suites_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        return payload if isinstance(payload, list) else []
+
+    def _write_suites(self, entries: list[dict[str, Any]]) -> None:
+        tmp = self.suites_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.suites_path)
+
+    def list_suites(self) -> list[dict[str, Any]]:
+        return self._read_suites()
+
+    def save_suite(self, entry: dict[str, Any]) -> None:
+        entries = [item for item in self._read_suites() if item.get("id") != entry.get("id")]
+        entries.append(entry)
+        self._write_suites(entries)
+
+    def delete_suite(self, suite_id: str) -> bool:
+        entries = self._read_suites()
+        remaining = [item for item in entries if item.get("id") != suite_id]
+        if len(remaining) == len(entries):
+            return False
+        self._write_suites(remaining)
+        return True
+
     def save_run(self, record: dict[str, Any]) -> None:
         run_path = self.runs_dir / f"{record['id']}.json"
         tmp = run_path.with_suffix(".tmp")
@@ -321,6 +445,7 @@ class WorkbenchStore:
                     "label": record.get("label"),
                     "created_at": record.get("created_at"),
                     "task_id": record.get("task_id"),
+                    "task_suite": record.get("task_suite"),
                     "task_prompt": record.get("task_prompt"),
                     "agent_id": record.get("agent_id", "roamly"),
                     "agent_name": record.get("agent_name", record.get("agent", "roamly")),
@@ -351,6 +476,159 @@ def _build_single_task(entry: dict[str, Any]) -> Task:
     return _entry_to_task(entry)
 
 
+def _suite_summary(suite: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": suite.get("id"),
+        "name": suite.get("name"),
+        "description": suite.get("description") or "",
+        "task_count": len(suite.get("tasks") or []),
+        "tiers": suite.get("tiers") or {},
+        "has_judge": bool(suite.get("judge")),
+        "imported": bool(suite.get("imported", True)),
+        "built_in": bool(suite.get("built_in", False)),
+    }
+
+
+def _imported_suite_entries(suite: dict[str, Any]) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    for task in suite.get("tasks") or []:
+        entries.append(
+            {
+                "id": task["id"],
+                "message": task.get("message") or "",
+                "turns": task.get("turns") or None,
+                "expected": task.get("expected") or {},
+                "metadata": task.get("metadata") or {},
+                "custom": False,
+                "imported": True,
+                "suite": suite["id"],
+                "ref": f"{suite['id']}:{task['id']}",
+                "tier_tags": task.get("tier_tags") or [],
+            }
+        )
+    return entries
+
+
+def _normalize_imported_suite(
+    payload: dict[str, Any],
+    *,
+    max_task_chars: int,
+) -> dict[str, Any]:
+    """Validate a suite JSON payload and normalize it for storage."""
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Suite payload must be a JSON object.")
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Suites need a non-empty name.")
+    raw_id = str(payload.get("id") or name)
+    suite_id = _slugify_task_id(raw_id)
+    if not suite_id:
+        raise HTTPException(status_code=400, detail="Suite name has no usable characters.")
+    if suite_id in {"roamly", "custom"}:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Suite id '{suite_id}' is reserved.",
+        )
+
+    raw_tiers = payload.get("tiers") or {}
+    if not isinstance(raw_tiers, dict):
+        raise HTTPException(status_code=400, detail="suite.tiers must be an object.")
+    tiers: dict[str, list[str]] = {}
+    for tier_name, ids in raw_tiers.items():
+        if not isinstance(ids, list):
+            raise HTTPException(
+                status_code=400, detail=f"suite.tiers.{tier_name} must be a list of task ids."
+            )
+        tiers[str(tier_name)] = [str(item) for item in ids]
+
+    judge_config: dict[str, Any] | None = None
+    if payload.get("judge") is not None:
+        try:
+            judge_config = validate_judge_config(payload.get("judge"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    raw_tasks = payload.get("tasks")
+    if not isinstance(raw_tasks, list) or not raw_tasks:
+        raise HTTPException(status_code=400, detail="suite.tasks must be a non-empty list.")
+    if len(raw_tasks) > 500:
+        raise HTTPException(status_code=400, detail="Suites support at most 500 tasks.")
+
+    normalized_tasks: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for index, raw_task in enumerate(raw_tasks, start=1):
+        if not isinstance(raw_task, dict):
+            raise HTTPException(
+                status_code=400, detail=f"tasks[{index}] must be an object."
+            )
+        task_id = str(raw_task.get("id") or "").strip()
+        if not task_id or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", task_id):
+            raise HTTPException(
+                status_code=400,
+                detail=f"tasks[{index}].id must be a non-empty id using letters, numbers, '.', '_' or '-'.",
+            )
+        if task_id in seen_ids:
+            raise HTTPException(
+                status_code=400, detail=f"Duplicate task id in suite: '{task_id}'."
+            )
+        seen_ids.add(task_id)
+
+        raw_turns = raw_task.get("turns") or []
+        if not isinstance(raw_turns, list):
+            raise HTTPException(status_code=400, detail=f"Task '{task_id}': turns must be a list.")
+        turns = [str(item).strip() for item in raw_turns if str(item).strip()]
+        message = str(raw_task.get("message") or "").strip()
+        if turns and not message:
+            message = turns[0]
+        if not message and not turns:
+            raise HTTPException(
+                status_code=400, detail=f"Task '{task_id}' needs a message or turns."
+            )
+        if len(turns) > 4:
+            raise HTTPException(
+                status_code=400, detail=f"Task '{task_id}' supports at most 4 turns."
+            )
+        chars = sum(len(item) for item in turns) if turns else len(message)
+        if chars > max_task_chars:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Task '{task_id}' text is too long (max {max_task_chars} characters).",
+            )
+        raw_expected = raw_task.get("expected") or {}
+        if not isinstance(raw_expected, dict):
+            raise HTTPException(
+                status_code=400, detail=f"Task '{task_id}': expected must be an object."
+            )
+        expected = _validate_expected_checks(raw_expected)
+        raw_metadata = raw_task.get("metadata") or {}
+        if not isinstance(raw_metadata, dict):
+            raise HTTPException(
+                status_code=400, detail=f"Task '{task_id}': metadata must be an object."
+            )
+        tier_tags = [tier for tier, ids in tiers.items() if task_id in set(ids)]
+        normalized_tasks.append(
+            {
+                "id": task_id,
+                "message": message,
+                "turns": turns or None,
+                "expected": expected,
+                "metadata": raw_metadata,
+                "tier_tags": tier_tags,
+            }
+        )
+
+    return {
+        "id": suite_id,
+        "name": name,
+        "description": str(payload.get("description") or ""),
+        "tiers": tiers,
+        "judge": judge_config,
+        "tasks": normalized_tasks,
+        "imported": True,
+        "built_in": False,
+    }
+
+
 def _sanitize_agent(entry: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": entry.get("id"),
@@ -377,21 +655,29 @@ def _builtin_roamly_agent(roamly_url: str | None) -> dict[str, Any]:
     }
 
 
+def _judge_applicable(agent_config: dict[str, Any], suite_context: dict[str, Any]) -> bool:
+    if suite_context.get("judge"):
+        return True
+    return agent_config.get("adapter") == "roamly"
+
+
 async def _execute_task(
     task: Task,
     *,
     agent_id: str,
     agent_config: dict[str, Any],
+    suite_context: dict[str, Any],
     judge: bool,
     judge_threshold: float,
     roamly_url: str | None = None,
 ) -> RunResult:
-    if agent_config.get("adapter") == "roamly" or agent_id == "roamly":
+    legacy_roamly = bool(suite_context.get("legacy"))
+    is_roamly_agent = agent_config.get("adapter") == "roamly" or agent_id == "roamly"
+    if is_roamly_agent:
         agent: Any = RoamlyAgent(
             base_url=roamly_url or agent_config.get("base_url"),
             timeout=float(os.getenv("WORKBENCH_ROAMLY_TIMEOUT", "240")),
         )
-        suite: Any = _SingleTaskSuite(RoamlySuite(data_path=_tasks_path()), task)
     else:
         try:
             agent = HttpAgent(
@@ -405,15 +691,30 @@ async def _execute_task(
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        suite = GenericSuite(task)
 
-    judge_client: PlanJudge | None = None
-    if judge and agent_config.get("adapter") == "roamly":
+    if legacy_roamly:
+        suite: Any = _SingleTaskSuite(RoamlySuite(data_path=_tasks_path()), task)
+    else:
+        suite = GenericSuite(task, suite_name=str(suite_context.get("id") or "custom"))
+
+    judge_client: Any = None
+    if judge:
         try:
-            judge_client = PlanJudge(
-                model=os.getenv("VERDICT_JUDGE_MODEL") or None,
-                threshold=judge_threshold,
-            )
+            judge_config = suite_context.get("judge")
+            if judge_config:
+                judge_client = RubricJudge(
+                    criteria=list(judge_config["criteria"]),
+                    system_prompt=str(judge_config["system_prompt"]),
+                    metric_name=str(judge_config.get("metric") or "plan_quality"),
+                    when=list(judge_config.get("when") or []),
+                    model=os.getenv("VERDICT_JUDGE_MODEL") or None,
+                    threshold=judge_threshold,
+                )
+            elif is_roamly_agent:
+                judge_client = PlanJudge(
+                    model=os.getenv("VERDICT_JUDGE_MODEL") or None,
+                    threshold=judge_threshold,
+                )
         except RuntimeError as exc:
             await agent.aclose()
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -531,6 +832,86 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     def _all_agents() -> list[dict[str, Any]]:
         return [_builtin_roamly_agent(roamly_url), *store.list_agents()]
 
+    def _builtin_suite_summary() -> dict[str, Any]:
+        builtins, tiers, description = _load_builtin_entries()
+        return {
+            "id": "roamly",
+            "name": "Roamly AI",
+            "description": description,
+            "task_count": len(builtins),
+            "tiers": tiers,
+            "has_judge": True,
+            "imported": False,
+            "built_in": True,
+        }
+
+    def _suite_summaries() -> list[dict[str, Any]]:
+        return [
+            _builtin_suite_summary(),
+            *[_suite_summary(item) for item in store.list_suites()],
+        ]
+
+    def _find_task_for_run(
+        suite_id: str | None, task_id: str
+    ) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        if suite_id in (None, "roamly"):
+            builtins, _tiers, _description = _load_builtin_entries()
+            for entry in builtins:
+                if entry["id"] == task_id:
+                    return entry, {"id": "roamly", "legacy": True, "judge": None}
+            if suite_id == "roamly":
+                return None
+        if suite_id in (None, "custom"):
+            for item in store.list_custom():
+                if item.get("id") == task_id:
+                    entry = {
+                        **item,
+                        "custom": True,
+                        "imported": False,
+                        "suite": "custom",
+                        "ref": f"custom:{item['id']}",
+                        "tier_tags": item.get("tier_tags", []),
+                    }
+                    return entry, {"id": "custom", "legacy": False, "judge": None}
+            if suite_id == "custom":
+                return None
+        suites = store.list_suites()
+        candidates = [item for item in suites if item["id"] == suite_id] if suite_id else suites
+        for suite in candidates:
+            for entry in _imported_suite_entries(suite):
+                if entry["id"] == task_id:
+                    return entry, {
+                        "id": suite["id"],
+                        "legacy": False,
+                        "judge": suite.get("judge"),
+                    }
+        return None
+
+    @app.get("/api/suites")
+    async def list_suites() -> dict[str, Any]:
+        return {"suites": _suite_summaries()}
+
+    @app.post("/api/suites/import", status_code=201)
+    async def import_suite(payload: dict[str, Any]) -> dict[str, Any]:
+        suite = _normalize_imported_suite(payload, max_task_chars=max_task_chars)
+        existing = store.list_suites()
+        if not any(item.get("id") == suite["id"] for item in existing) and len(existing) >= 20:
+            raise HTTPException(
+                status_code=400,
+                detail="Suite limit reached (20). Delete one before importing more.",
+            )
+        store.save_suite(suite)
+        return {"suite": _suite_summary(suite), "task_count": len(suite["tasks"])}
+
+    @app.delete("/api/suites/{suite_id}")
+    async def delete_suite(suite_id: str) -> dict[str, Any]:
+        if suite_id in {"roamly", "custom"} or not store.delete_suite(suite_id):
+            raise HTTPException(
+                status_code=404,
+                detail="Imported suite not found (built-in suites cannot be deleted).",
+            )
+        return {"success": True}
+
     @app.get("/api/agents")
     async def list_agents() -> dict[str, Any]:
         return {"agents": [_sanitize_agent(entry) for entry in _all_agents()]}
@@ -620,12 +1001,17 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     @app.get("/api/tasks")
     async def list_tasks() -> dict[str, Any]:
         builtins, tiers, description = _load_builtin_entries()
-        custom_entries = []
+        all_tasks = list(builtins)
+        for suite in store.list_suites():
+            all_tasks.extend(_imported_suite_entries(suite))
         for entry in store.list_custom():
-            custom_entries.append(
+            all_tasks.append(
                 {
                     **entry,
                     "custom": True,
+                    "imported": False,
+                    "suite": "custom",
+                    "ref": f"custom:{entry['id']}",
                     "tier_tags": entry.get("tier_tags", []),
                 }
             )
@@ -633,7 +1019,8 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "suite": "roamly",
             "description": description,
             "tiers": tiers,
-            "tasks": builtins + custom_entries,
+            "suites": _suite_summaries(),
+            "tasks": all_tasks,
         }
 
     @app.post("/api/tasks", status_code=201)
@@ -680,7 +1067,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         else:
             task_id = f"custom-{uuid.uuid4().hex[:8]}"
 
-        expected = dict(entry["expected"] or {})
+        expected = _validate_expected_checks(dict(entry["expected"] or {}))
         expected.setdefault("response_type", "plan")
         if expected.get("response_type") not in {"plan", "conversation"}:
             raise HTTPException(
@@ -693,6 +1080,9 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         entry["metadata"] = metadata
         entry["id"] = task_id
         entry["custom"] = True
+        entry["imported"] = False
+        entry["suite"] = "custom"
+        entry["ref"] = f"custom:{task_id}"
         entry["tier_tags"] = []
         store.add_custom(entry)
         return {"task": entry}
@@ -721,13 +1111,14 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
 
     @app.post("/api/runs")
     async def create_run(payload: RunRequest, request: Request) -> dict[str, Any]:
-        builtins, _tiers, _description = _load_builtin_entries()
-        all_entries = {item["id"]: item for item in builtins}
-        for item in store.list_custom():
-            all_entries[item["id"]] = {**item, "custom": True}
-        entry = all_entries.get(payload.task_id)
-        if entry is None:
-            raise HTTPException(status_code=404, detail=f"Task '{payload.task_id}' not found.")
+        found = _find_task_for_run(payload.suite, payload.task_id)
+        if found is None:
+            where = f" in suite '{payload.suite}'" if payload.suite else ""
+            raise HTTPException(
+                status_code=404,
+                detail=f"Task '{payload.task_id}' not found{where}.",
+            )
+        entry, suite_context = found
         if not entry.get("message") and not entry.get("turns"):
             raise HTTPException(status_code=400, detail="Task has no message to run.")
         agent_config = next(
@@ -735,6 +1126,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         )
         if agent_config is None:
             raise HTTPException(status_code=404, detail=f"Agent '{payload.agent_id}' not found.")
+        use_judge = bool(payload.judge and _judge_applicable(agent_config, suite_context))
 
         await _acquire_run_slot(request)
         try:
@@ -743,7 +1135,8 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 task,
                 agent_id=payload.agent_id,
                 agent_config=agent_config,
-                judge=payload.judge,
+                suite_context=suite_context,
+                judge=use_judge,
                 judge_threshold=payload.judge_threshold,
                 roamly_url=roamly_url,
             )
@@ -754,11 +1147,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 "label": (payload.label or "").strip() or f"{task.id} · {_utc_now()[:19]} UTC",
                 "created_at": _utc_now(),
                 "task_id": task.id,
+                "task_suite": suite_context.get("id"),
                 "task_prompt": task.input.get("message") or "",
                 "task_turns": task.input.get("turns"),
                 "agent_id": payload.agent_id,
                 "agent_name": agent_config.get("name") or payload.agent_id,
-                "judge": payload.judge and agent_config.get("adapter") == "roamly",
+                "judge": use_judge,
                 "judge_threshold": payload.judge_threshold,
                 "agent": result.agent,
                 "suite": result.suite,
