@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -10,6 +11,7 @@ from fastapi.testclient import TestClient
 from verdict.metrics import metric
 from verdict.schemas import Trace
 from verdict.workbench.app import create_app
+from verdict.workbench.storage import WorkbenchStorage
 
 
 def _client(tmp_path: Path, monkeypatch, **limits) -> TestClient:
@@ -144,6 +146,8 @@ def test_empty_workbench_and_config(tmp_path: Path, monkeypatch) -> None:
 
     config = client.get("/api/config").json()
     assert config["judge_available"] is False
+    assert config["storage"] == "sqlite"
+    assert config["durable"] is False
     assert "suite" not in config
     assert config["limits"]["runs_per_hour_per_ip"] == 7
     assert config["limits"]["runs_per_hour_global"] == 19
@@ -186,9 +190,12 @@ def test_agent_crud_secret_redaction_connection_and_validation(tmp_path: Path, m
     assert "api_key" not in agent
     assert "super-secret" not in created.text
 
-    stored = json.loads((tmp_path / "agents.json").read_text(encoding="utf-8"))
-    assert stored[0]["api_key"] == "super-secret"
-    assert stored[0]["stream"] is True
+    storage = WorkbenchStorage(tmp_path)
+    stored = storage.get("agent", "recipe-agent")
+    assert stored is not None
+    assert stored["api_key"] == "super-secret"
+    assert stored["stream"] is True
+    assert (tmp_path / "workbench.sqlite3").exists()
 
     duplicate = client.post(
         "/api/agents",
@@ -358,7 +365,7 @@ def test_run_imported_suite_with_checks_and_judge(tmp_path: Path, monkeypatch) -
     assert {"output_present", "answer_present", "key_ingredient", "plan_quality"} <= metric_names
     assert seen[0]["base_url"] == "https://recipes.example.test/eval"
     assert seen[0]["stream"] is True
-    assert (tmp_path / "runs" / f"{record['id']}.json").exists()
+    assert WorkbenchStorage(tmp_path).get_run(record["id"]) is not None
 
     second = client.post(
         "/api/runs",
@@ -466,3 +473,165 @@ def test_run_rate_limit_per_ip(tmp_path: Path, monkeypatch) -> None:
     )
     assert second.status_code == 429
     assert "Run limit reached" in second.json()["detail"]
+
+
+def test_data_persists_across_app_instances(tmp_path: Path, monkeypatch) -> None:
+    client = _client(tmp_path, monkeypatch)
+    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
+    _create_agent(client)
+    created = client.post(
+        "/api/tasks",
+        json={"id": "persisted-task", "message": "Persist me.", "expected": {"must_mention": ["x"]}},
+    )
+    assert created.status_code == 201
+
+    # A fresh app pointing at the same data directory (SQLite) sees everything.
+    second = TestClient(create_app(data_dir=tmp_path))
+    agents = second.get("/api/agents").json()["agents"]
+    assert [item["id"] for item in agents] == ["recipe-agent"]
+    assert agents[0]["has_auth"] is True
+    suites = second.get("/api/suites").json()["suites"]
+    assert [item["id"] for item in suites] == ["recipe-eval-suite"]
+    tasks = second.get("/api/tasks").json()["tasks"]
+    assert {item["id"] for item in tasks} == {"recipe-1", "recipe-2", "persisted-task"}
+
+
+def _wait_for_batch(client: TestClient, batch_id: str, timeout: float = 10.0) -> dict:
+    deadline = time.time() + timeout
+    job: dict = {}
+    while time.time() < deadline:
+        response = client.get(f"/api/batches/{batch_id}")
+        assert response.status_code == 200, response.text
+        job = response.json()
+        if job["status"] not in {"queued", "running"}:
+            return job
+        time.sleep(0.05)
+    raise AssertionError(f"batch did not finish in time: {job}")
+
+
+def test_batch_run_tier_progress_and_persistence(tmp_path: Path, monkeypatch) -> None:
+    _install_fake_http_agent(
+        monkeypatch,
+        lambda task: {"answer": f"Lentil recipe for {task.id}."},
+    )
+    with _client(tmp_path, monkeypatch) as client:
+        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
+        _create_agent(client)
+
+        started = client.post(
+            "/api/batches",
+            json={"suite": "recipe-eval-suite", "agent_id": "recipe-agent", "tier": "smoke"},
+        )
+        assert started.status_code == 202, started.text
+        job = started.json()
+        assert job["suite"] == "recipe-eval-suite"
+        assert job["total"] == 1
+        assert job["judge"] is False
+
+        finished = _wait_for_batch(client, job["id"])
+        assert finished["status"] == "completed"
+        assert finished["completed"] == 1
+        assert finished["passed"] == 1
+        assert finished["summary"]["pass_rate"] == 1.0
+        result = finished["results"][0]
+        assert result["task_id"] == "recipe-1"
+        assert result["run_id"] is not None
+        assert result["passed"] is True
+
+        history = client.get("/api/runs").json()["runs"]
+        assert len(history) == 1
+        assert history[0]["batch_id"] == job["id"]
+        assert history[0]["task_suite"] == "recipe-eval-suite"
+
+        listed = client.get("/api/batches").json()["batches"]
+        assert [item["id"] for item in listed] == [job["id"]]
+        assert "results" not in listed[0]
+
+    # Completed batch + run are durable across app instances.
+    second = TestClient(create_app(data_dir=tmp_path))
+    persisted = second.get(f"/api/batches/{job['id']}")
+    assert persisted.status_code == 200
+    assert persisted.json()["status"] == "completed"
+    assert len(second.get("/api/runs").json()["runs"]) == 1
+
+
+def test_batch_all_tasks_with_judge_and_limits(tmp_path: Path, monkeypatch) -> None:
+    _install_fake_http_agent(
+        monkeypatch,
+        lambda task: {"response_type": "plan", "answer": f"Lentil dinner {task.id}."},
+    )
+    monkeypatch.setattr("verdict.workbench.app.judge_results", _fake_judge_results)
+    monkeypatch.setenv("WORKBENCH_BATCH_MAX_TASKS", "5")
+    with _client(tmp_path, monkeypatch) as client:
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
+        _create_agent(client)
+
+        # Unknown tier/task and over-limit batches are rejected.
+        bad_tier = client.post(
+            "/api/batches",
+            json={"suite": "recipe-eval-suite", "agent_id": "recipe-agent", "tier": "nope"},
+        )
+        assert bad_tier.status_code == 400
+        bad_task = client.post(
+            "/api/batches",
+            json={
+                "suite": "recipe-eval-suite",
+                "agent_id": "recipe-agent",
+                "task_ids": ["nope"],
+            },
+        )
+        assert bad_task.status_code == 400
+        missing_suite = client.post(
+            "/api/batches",
+            json={"suite": "missing", "agent_id": "recipe-agent"},
+        )
+        assert missing_suite.status_code == 404
+
+        started = client.post(
+            "/api/batches",
+            json={
+                "suite": "recipe-eval-suite",
+                "agent_id": "recipe-agent",
+                "judge": True,
+                "label": "full suite",
+            },
+        )
+        assert started.status_code == 202, started.text
+        job = started.json()
+        assert job["total"] == 2
+        assert job["judge"] is True
+
+        finished = _wait_for_batch(client, job["id"])
+        assert finished["status"] == "completed"
+        assert finished["completed"] == 2
+        assert finished["passed"] == 2
+        assert finished["summary"]["judge_avg_5"] == 4.0
+        assert finished["summary"]["pass_rate"] == 1.0
+        assert {item["task_id"] for item in finished["results"]} == {"recipe-1", "recipe-2"}
+        assert all(item["judge_score_5"] == 4.0 for item in finished["results"])
+
+        # Deleting a completed batch record leaves its task runs intact.
+        deleted = client.delete(f"/api/batches/{job['id']}")
+        assert deleted.status_code == 200
+        assert client.get(f"/api/batches/{job['id']}").status_code == 404
+        assert len(client.get("/api/runs").json()["runs"]) == 2
+
+
+def test_batch_task_limit_and_validation(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_BATCH_MAX_TASKS", "1")
+    _install_fake_http_agent(monkeypatch, {"answer": "Lentil."})
+    with _client(tmp_path, monkeypatch) as client:
+        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
+        _create_agent(client)
+        too_many = client.post(
+            "/api/batches",
+            json={"suite": "recipe-eval-suite", "agent_id": "recipe-agent"},
+        )
+        assert too_many.status_code == 400
+        assert "Batch limited to 1 tasks" in too_many.json()["detail"]
+        missing_agent = client.post(
+            "/api/batches",
+            json={"suite": "recipe-eval-suite", "agent_id": "missing"},
+        )
+        assert missing_agent.status_code == 404

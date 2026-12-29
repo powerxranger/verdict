@@ -16,6 +16,7 @@ Verdict contains no agent-specific adapters, suites, or rubrics in the codebase.
 - **Trace-aware:** captures step timelines, timings, tool calls, latency, usage, and optional `cost_usd`
 - **Deterministic first:** declarative checks (`equals`, `contains_all`, `non_empty`, ...) plus an optional rubric judge
 - **UI + CLI:** interactive Workbench (React/Vite + FastAPI) and the same runner from the CLI
+- **Workbench production path:** durable Postgres/SQLite storage, encrypted agent keys at rest, background batch suite runs with live progress
 - **Reports + comparison:** JSONL, Markdown, self-contained HTML, regression comparison, pass^k trials, judge calibration
 
 ## Workbench
@@ -195,8 +196,8 @@ No live LLM key or external agent is required in CI.
 1. ~~Generic HTTP JSON + SSE agent adapter~~ (done)
 2. ~~Declarative checks engine + suite JSON import + rubric judge~~ (done)
 3. Remove all agent-specific code from Verdict; agents are configured purely through the UI (done)
-4. Durable storage for agents, suites, and runs (Postgres/SQLite)
-5. Batch suite runs with progress streaming
+4. Durable storage for agents, suites, runs, and batches (Postgres/SQLite) + encrypted API keys at rest (done)
+5. Batch suite runs with live progress (done)
 6. Small second reference agent proving portability end-to-end
 
 ## License
