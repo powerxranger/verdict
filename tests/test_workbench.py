@@ -292,6 +292,7 @@ def test_agent_crud_hides_secrets_and_cannot_delete_roamly(tmp_path: Path, monke
     agents = listed.json()["agents"]
     assert agents[0]["id"] == "roamly"
     assert agents[0]["built_in"] is True
+    assert agents[0]["stream"] is True
     assert "api_key" not in agents[0]
 
     invalid = client.post("/api/agents", json={"name": "Bad", "base_url": "ftp://nope"})
@@ -306,18 +307,21 @@ def test_agent_crud_hides_secrets_and_cannot_delete_roamly(tmp_path: Path, monke
             "api_key": "super-secret",
             "auth_header": "X-Api-Key",
             "auth_scheme": "",
+            "stream": True,
         },
     )
     assert created.status_code == 201
     agent = created.json()["agent"]
     assert agent["id"] == "recipe-agent"
     assert agent["has_auth"] is True
+    assert agent["stream"] is True
     assert "api_key" not in agent
     assert "super-secret" not in created.text
 
     # Secret is persisted server-side, browser never receives it.
     stored = json.loads((tmp_path / "agents.json").read_text(encoding="utf-8"))
     assert stored[0]["api_key"] == "super-secret"
+    assert stored[0]["stream"] is True
 
     duplicate = client.post(
         "/api/agents",
@@ -359,6 +363,7 @@ def test_agent_connection_test_uses_http_agent(tmp_path: Path, monkeypatch) -> N
             "name": "Recipe Agent",
             "base_url": "https://recipes.example.test/evaluate",
             "api_key": "super-secret",
+            "stream": True,
         },
     )
     tested = client.post("/api/agents/recipe-agent/test")
@@ -368,6 +373,7 @@ def test_agent_connection_test_uses_http_agent(tmp_path: Path, monkeypatch) -> N
     assert payload["output"] == {"answer": "pong"}
     assert calls[0]["base_url"] == "https://recipes.example.test/evaluate"
     assert calls[0]["api_key"] == "super-secret"
+    assert calls[0]["stream"] is True
 
     builtin = client.post("/api/agents/roamly/test")
     assert builtin.status_code == 200
@@ -435,6 +441,7 @@ def test_run_with_custom_http_agent_uses_generic_suite(tmp_path: Path, monkeypat
     metric_names = {item["name"] for item in record["result"]["metrics"]}
     assert {"output_present", "key_points_covered", "forbidden_terms_absent", "fields_match"} <= metric_names
     assert seen[0]["base_url"] == "https://recipes.example.test/evaluate"
+    assert seen[0]["stream"] is False
 
     unknown = client.post(
         "/api/runs",

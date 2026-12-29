@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import json
 
 import httpx
 import pytest
@@ -211,3 +212,130 @@ def test_generic_suite_requires_output_without_agent_error() -> None:
     assert [item.name for item in metrics] == ["output_present"]
     assert metrics[0].passed is False
     assert "boom" in (metrics[0].detail or "")
+
+
+def _sse(*events: dict) -> str:
+    return "".join(f"data: {json.dumps(event)}\n\n" for event in events)
+
+
+def test_http_agent_streams_sse_events_into_trace(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    seen: dict = {}
+    body = ": keep-alive\n\n" + _sse(
+        {"event": "node_start", "node": "router", "_elapsed_ms": 10},
+        {
+            "event": "node_complete",
+            "node": "router",
+            "_elapsed_ms": 120,
+            "intent_type": "new_trip",
+        },
+        {"event": "node_start", "node": "itinerary"},
+        {"event": "node_complete", "node": "itinerary", "elapsed_ms": 500},
+        {
+            "event": "complete",
+            "result": {
+                "output": {"answer": "Kyoto plan"},
+                "cost_usd": 0.01,
+                "metadata": {"model": "stream-model"},
+            },
+        },
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["accept"] = request.headers.get("Accept")
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=body,
+        )
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        stream=True,
+        transport=_transport(handler),
+    )
+    trace = asyncio.run(agent.run(_task()))
+
+    assert seen["accept"] == "text/event-stream"
+    assert trace.output == {"answer": "Kyoto plan"}
+    assert [step.name for step in trace.steps] == ["router", "itinerary"]
+    router_step = trace.steps[0]
+    assert router_step.started_at == 0.01
+    assert router_step.finished_at == 0.12
+    assert router_step.metadata["intent_type"] == "new_trip"
+    assert trace.steps[1].metadata["elapsed_ms"] == 500
+    assert trace.cost_usd == 0.01
+    assert trace.latency_ms is not None and trace.latency_ms >= 0
+    assert trace.metadata["model"] == "stream-model"
+    assert trace.metadata["stream"] is True
+    assert trace.metadata["event_count"] == 5
+
+
+def test_http_agent_stream_accepts_bare_result_and_reports_error_events(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+
+    def bare_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=_sse({"event": "complete", "result": {"answer": "Lentil curry"}}),
+        )
+
+    bare_agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        stream=True,
+        transport=_transport(bare_handler),
+    )
+    bare_trace = asyncio.run(bare_agent.run(_task()))
+    assert bare_trace.output == {"answer": "Lentil curry"}
+    assert bare_trace.steps == []
+
+    def error_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=_sse({"event": "node_start", "node": "router"}, {"event": "error", "error": "planner failed"}),
+        )
+
+    error_agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        stream=True,
+        transport=_transport(error_handler),
+    )
+    error_trace = asyncio.run(error_agent.run(_task()))
+    assert error_trace.output is None
+    assert error_trace.steps[0].status == "error"
+    assert "planner failed" in error_trace.metadata["error"]
+    assert error_trace.metadata["stream"] is True
+
+
+def test_http_agent_stream_falls_back_to_json_and_requires_complete(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+
+    def json_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"output": "fallback-ok"})
+
+    json_agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        stream=True,
+        transport=_transport(json_handler),
+    )
+    trace = asyncio.run(json_agent.run(_task()))
+    assert trace.output == "fallback-ok"
+    assert trace.metadata["stream"] is True
+
+    def incomplete_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=_sse({"event": "node_complete", "node": "router"}),
+        )
+
+    incomplete_agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        stream=True,
+        transport=_transport(incomplete_handler),
+    )
+    failed = asyncio.run(incomplete_agent.run(_task()))
+    assert failed.output is None
+    assert "without a complete event" in failed.metadata["error"]

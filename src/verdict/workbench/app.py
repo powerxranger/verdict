@@ -214,6 +214,7 @@ class AgentIn(BaseModel):
     api_key: str | None = None
     auth_header: str = "Authorization"
     auth_scheme: str = "Bearer"
+    stream: bool = False
 
 
 class WorkbenchStore:
@@ -358,6 +359,7 @@ def _sanitize_agent(entry: dict[str, Any]) -> dict[str, Any]:
         "base_url": entry.get("base_url"),
         "auth_header": entry.get("auth_header", "Authorization"),
         "auth_scheme": entry.get("auth_scheme", "Bearer"),
+        "stream": bool(entry.get("stream", False)),
         "built_in": bool(entry.get("built_in")),
         "has_auth": bool(entry.get("api_key")),
     }
@@ -369,6 +371,7 @@ def _builtin_roamly_agent(roamly_url: str | None) -> dict[str, Any]:
         "name": "Roamly AI",
         "adapter": "roamly",
         "base_url": roamly_url or DEFAULT_ROAMLY_URL,
+        "stream": True,
         "built_in": True,
         "api_key": None,
     }
@@ -397,6 +400,7 @@ async def _execute_task(
                 api_key=agent_config.get("api_key"),
                 auth_header=str(agent_config.get("auth_header") or "Authorization"),
                 auth_scheme=str(agent_config.get("auth_scheme") or ""),
+                stream=bool(agent_config.get("stream", False)),
                 timeout=float(os.getenv("WORKBENCH_AGENT_TIMEOUT", "180")),
             )
         except ValueError as exc:
@@ -561,6 +565,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "api_key": payload.api_key.strip() if payload.api_key else None,
             "auth_header": (payload.auth_header or "Authorization").strip() or "Authorization",
             "auth_scheme": (payload.auth_scheme or "").strip(),
+            "stream": bool(payload.stream),
             "built_in": False,
         }
         store.add_agent(entry)
@@ -593,6 +598,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 api_key=entry.get("api_key"),
                 auth_header=str(entry.get("auth_header") or "Authorization"),
                 auth_scheme=str(entry.get("auth_scheme") or ""),
+                stream=bool(entry.get("stream", False)),
                 timeout=30.0,
             )
             trace = await agent.run(

@@ -197,6 +197,7 @@ export interface AgentInfo {
   base_url: string;
   auth_header: string;
   auth_scheme: string;
+  stream: boolean;
   built_in: boolean;
   has_auth: boolean;
 }
@@ -212,6 +213,7 @@ export interface CreateAgentPayload {
   api_key?: string;
   auth_header?: string;
   auth_scheme?: string;
+  stream?: boolean;
 }
 
 export interface AgentTestResponse {

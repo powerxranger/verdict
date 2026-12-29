@@ -2,7 +2,7 @@
 
 A small interactive workbench on top of Verdict: connect an agent, run eval tasks, inspect results, and compare versions.
 
-- **Agents:** built-in Roamly AI reference agent plus custom HTTP agents (endpoint URL, server-held API key, auth header/scheme, connection test)
+- **Agents:** built-in Roamly AI reference agent plus custom HTTP agents (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport, connection test)
 - browse the Roamly suite (43 held-out + 4 showcase tasks, search + category filter)
 - add and delete custom tasks
 - run one task live through the selected agent (LLM judge for Roamly plans, declarative checks for custom HTTP agents)
@@ -35,6 +35,33 @@ Response JSON (must be an object):
 ```
 
 Only `output` is required. `steps`, `tool_calls`, `latency_ms`, `cost_usd`, and `metadata` are optional.
+
+### SSE streaming transport
+
+Connect an agent with **Response mode: SSE stream** (stored as `"stream": true`)
+to evaluate streaming agents. Verdict sends the same POST with
+`Accept: text/event-stream` and expects Server-Sent Events:
+
+```text
+data: {"event": "node_start", "node": "router", ...}
+
+data: {"event": "node_complete", "node": "router", "elapsed_ms": 120, ...}
+
+data: {"event": "complete", "result": {"output": {"answer": "..."}, "metadata": {...}}}
+
+data: {"event": "error", "error": "..."}
+```
+
+- `node_start` / `node_complete` pairs become trace steps with timings
+  (`node_complete` `elapsed_ms` is used when present, otherwise wall-clock).
+- `complete.result` may be a generic payload (`output` + optional `steps`,
+  `tool_calls`, `latency_ms`, `cost_usd`, `metadata`) or a bare output value.
+- An `error` event fails the run with an error trace.
+- If a streaming endpoint replies with plain JSON instead, it is parsed with
+  the JSON contract above.
+
+Both transports share the same request payload, auth headers, timeouts, SSRF
+guard, and evaluation checks. The connection test uses the same mode.
 
 Declarative checks for a task's `expected` block:
 

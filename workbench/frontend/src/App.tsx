@@ -660,7 +660,7 @@ export default function App() {
                     <div className="muted small">
                       {isRoamlyAgent
                         ? `Runs against the built-in Roamly adapter (${selectedAgent?.base_url || config.roamly_base_url}) with deterministic checks + optional judge.`
-                        : `POSTs task JSON to ${selectedAgent?.base_url} and scores the response with declarative checks (output present, mentions, regex, fields).`}
+                        : `POSTs task JSON to ${selectedAgent?.base_url} (${selectedAgent?.stream ? 'SSE stream' : 'JSON response'}) and scores the response with declarative checks (output present, mentions, regex, fields).`}
                     </div>
                   )}
                 </section>

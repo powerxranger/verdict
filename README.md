@@ -152,12 +152,22 @@ POST <endpoint URL>
 ```
 
 and returning `{"output": ..., "steps"?: [...], "tool_calls"?: [...], "latency_ms"?: ..., "cost_usd"?: ..., "metadata"?: {...}}`.
-`verdict.agents.http.HttpAgent` sends the request, and `verdict.suites.generic.GenericSuite`
-scores the result with declarative checks from the task's `expected` block
-(`must_mention`, `must_not_mention`, `regex`, `fields`) plus a baseline
-`output_present` check. See [`workbench/README.md`](workbench/README.md) for the
-full contract and the Agents tab in the Workbench for adding agents, storing
-API keys server-side, testing the connection, and running tasks against them.
+
+Agents can also stream with Server-Sent Events: send the same POST with
+`Accept: text/event-stream` and emit `node_start` / `node_complete` /
+`complete` / `error` events. Verdict builds trace steps from
+`node_start` / `node_complete` pairs, reads the final payload from
+`complete.result` (a generic `{"output": ...}` object or a bare output value),
+and treats `error` as a failed trace. Choose **JSON** or **SSE stream** as the
+response mode when connecting an agent in the Workbench.
+
+`verdict.agents.http.HttpAgent` handles both transports, and
+`verdict.suites.generic.GenericSuite` scores the result with declarative checks
+from the task's `expected` block (`must_mention`, `must_not_mention`, `regex`,
+`fields`) plus a baseline `output_present` check. See
+[`workbench/README.md`](workbench/README.md) for the full contract and the
+Agents tab in the Workbench for adding agents, storing API keys server-side,
+testing the connection, and running tasks against them.
 
 ## Eval Workbench
 
