@@ -175,6 +175,7 @@ def summarize_result(result: RunResult) -> dict[str, Any]:
 
 class CustomTaskIn(BaseModel):
     id: str | None = None
+    agent_id: str | None = None
     message: str | None = None
     turns: list[str] | None = None
     expected: dict[str, Any] = Field(default_factory=dict)
@@ -236,6 +237,7 @@ def _imported_suite_entries(suite: dict[str, Any]) -> list[dict[str, Any]]:
                 "metadata": task.get("metadata") or {},
                 "custom": False,
                 "imported": True,
+                "agent_id": suite.get("agent_id"),
                 "suite": suite["id"],
                 "ref": f"{suite['id']}:{task['id']}",
                 "tier_tags": task.get("tier_tags") or [],
@@ -468,8 +470,28 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         async with rate_lock:
             active_batches = max(0, active_batches - 1)
 
-    def _suite_summaries() -> list[dict[str, Any]]:
-        return [suite_summary(item) for item in store.list_suites()]
+    def _suite_summaries(agent_id: str | None = None) -> list[dict[str, Any]]:
+        return [
+            {**suite_summary(item), "agent_id": item.get("agent_id")}
+            for item in store.list_suites()
+            if not agent_id or item.get("agent_id") == agent_id
+        ]
+
+    def _agent_payload(entry: dict[str, Any]) -> dict[str, Any]:
+        agent_id = str(entry.get("id"))
+        suites = [item for item in store.list_suites() if item.get("agent_id") == agent_id]
+        custom = [item for item in store.list_custom() if item.get("agent_id") == agent_id]
+        runs = [item for item in store.list_runs() if item.get("agent_id") == agent_id]
+        payload = _sanitize_agent(entry)
+        payload.update(
+            {
+                "suite_count": len(suites),
+                "task_count": sum(len(item.get("tasks") or []) for item in suites) + len(custom),
+                "run_count": len(runs),
+                "last_run_at": runs[0].get("created_at") if runs else None,
+            }
+        )
+        return payload
 
     def _find_task_for_run(
         suite_id: str | None, task_id: str
@@ -485,7 +507,11 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                         "ref": f"custom:{item['id']}",
                         "tier_tags": item.get("tier_tags", []),
                     }
-                    return entry, {"id": "custom", "judge": None}
+                    return entry, {
+                        "id": "custom",
+                        "judge": None,
+                        "agent_id": item.get("agent_id"),
+                    }
             if suite_id == "custom":
                 return None
         suites = store.list_suites()
@@ -493,7 +519,11 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         for suite in candidates:
             for entry in _imported_suite_entries(suite):
                 if entry["id"] == task_id:
-                    return entry, {"id": suite["id"], "judge": suite.get("judge")}
+                    return entry, {
+                        "id": suite["id"],
+                        "judge": suite.get("judge"),
+                        "agent_id": suite.get("agent_id"),
+                    }
         return None
 
     async def _execute_entry(
@@ -653,15 +683,23 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         }
 
     @app.get("/api/suites")
-    async def list_suites() -> dict[str, Any]:
-        return {"suites": _suite_summaries()}
+    async def list_suites(agent_id: str | None = None) -> dict[str, Any]:
+        return {"suites": _suite_summaries(agent_id)}
 
     @app.post("/api/suites/import", status_code=201)
     async def import_suite(payload: dict[str, Any]) -> dict[str, Any]:
+        agent_id = str(payload.get("agent_id") or "").strip()
+        agent = next((item for item in store.list_agents() if item["id"] == agent_id), None)
+        if agent is None:
+            raise HTTPException(
+                status_code=400,
+                detail="suite.agent_id must reference an existing agent.",
+            )
         try:
             suite = normalize_suite(payload, max_task_chars=max_task_chars)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        suite["agent_id"] = agent_id
         existing = store.list_suites()
         if not any(item.get("id") == suite["id"] for item in existing) and len(existing) >= 20:
             raise HTTPException(
@@ -669,7 +707,10 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 detail="Suite limit reached (20). Delete one before importing more.",
             )
         store.save_suite(suite)
-        return {"suite": suite_summary(suite), "task_count": len(suite["tasks"])}
+        return {
+            "suite": {**suite_summary(suite), "agent_id": agent_id},
+            "task_count": len(suite["tasks"]),
+        }
 
     @app.delete("/api/suites/{suite_id}")
     async def delete_suite(suite_id: str) -> dict[str, Any]:
@@ -679,7 +720,14 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
 
     @app.get("/api/agents")
     async def list_agents() -> dict[str, Any]:
-        return {"agents": [_sanitize_agent(entry) for entry in store.list_agents()]}
+        return {"agents": [_agent_payload(entry) for entry in store.list_agents()]}
+
+    @app.get("/api/agents/{agent_id}")
+    async def get_agent(agent_id: str) -> dict[str, Any]:
+        entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Agent not found.")
+        return {"agent": _agent_payload(entry)}
 
     @app.post("/api/agents", status_code=201)
     async def create_agent(payload: AgentIn) -> dict[str, Any]:
@@ -782,11 +830,18 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 await agent.aclose()
 
     @app.get("/api/tasks")
-    async def list_tasks() -> dict[str, Any]:
+    async def list_tasks(agent_id: str | None = None) -> dict[str, Any]:
         all_tasks: list[dict[str, Any]] = []
-        for suite in store.list_suites():
+        suites = [
+            item
+            for item in store.list_suites()
+            if not agent_id or item.get("agent_id") == agent_id
+        ]
+        for suite in suites:
             all_tasks.extend(_imported_suite_entries(suite))
         for entry in store.list_custom():
+            if agent_id and entry.get("agent_id") != agent_id:
+                continue
             all_tasks.append(
                 {
                     **entry,
@@ -801,12 +856,18 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "suite": "all",
             "description": "",
             "tiers": {},
-            "suites": _suite_summaries(),
+            "suites": _suite_summaries(agent_id),
             "tasks": all_tasks,
         }
 
     @app.post("/api/tasks", status_code=201)
     async def create_task(payload: CustomTaskIn) -> dict[str, Any]:
+        agent_id = (payload.agent_id or "").strip()
+        if not agent_id or not any(item["id"] == agent_id for item in store.list_agents()):
+            raise HTTPException(
+                status_code=400,
+                detail="agent_id must reference an existing agent.",
+            )
         raw_turns = payload.turns or []
         turns = [str(item).strip() for item in raw_turns if str(item).strip()]
         message = (payload.message or "").strip()
@@ -816,6 +877,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             turns = []
         entry: dict[str, Any] = {
             "id": "",
+            "agent_id": agent_id,
             "message": message,
             "turns": turns or None,
             "expected": {},
@@ -874,8 +936,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     @app.get("/api/runs")
     async def list_runs(
         limit: int = Query(default=50, ge=1, le=200),
+        agent_id: str | None = None,
     ) -> dict[str, Any]:
-        return {"runs": store.list_runs()[:limit]}
+        runs = store.list_runs()
+        if agent_id:
+            runs = [item for item in runs if item.get("agent_id") == agent_id]
+        return {"runs": runs[:limit]}
 
     @app.get("/api/runs/{run_id}")
     async def get_run(run_id: str) -> dict[str, Any]:
@@ -907,6 +973,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         )
         if agent_config is None:
             raise HTTPException(status_code=404, detail=f"Agent '{payload.agent_id}' not found.")
+        owner_agent = suite_context.get("agent_id")
+        if owner_agent and owner_agent != payload.agent_id:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Task belongs to agent '{owner_agent}', not '{payload.agent_id}'.",
+            )
         use_judge = bool(payload.judge and suite_context.get("judge"))
 
         await _acquire_run_slot(request)
@@ -978,6 +1050,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         )
         if agent_config is None:
             raise HTTPException(status_code=404, detail=f"Agent '{payload.agent_id}' not found.")
+        owner_agent = suite.get("agent_id")
+        if owner_agent != payload.agent_id:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Suite '{suite['id']}' is not assigned to agent '{payload.agent_id}'.",
+            )
         suite_tasks = list(suite.get("tasks") or [])
         tasks = list(suite_tasks)
         if payload.tier:
@@ -1062,13 +1140,17 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     @app.get("/api/batches")
     async def list_batches(
         limit: int = Query(default=25, ge=1, le=100),
+        agent_id: str | None = None,
     ) -> dict[str, Any]:
         merged: dict[str, dict[str, Any]] = {
             str(item["id"]): item for item in store.list_batches() if item.get("id")
         }
         merged.update(batch_jobs)
+        jobs = list(merged.values())
+        if agent_id:
+            jobs = [job for job in jobs if job.get("agent_id") == agent_id]
         ordered = sorted(
-            merged.values(),
+            jobs,
             key=lambda item: str(item.get("created_at") or ""),
             reverse=True,
         )

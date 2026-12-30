@@ -1,5 +1,6 @@
 export interface WorkbenchTask {
   id: string;
+  agent_id?: string | null;
   message: string;
   turns?: string[] | null;
   expected: Record<string, unknown>;
@@ -13,6 +14,7 @@ export interface WorkbenchTask {
 
 export interface SuiteInfo {
   id: string;
+  agent_id?: string | null;
   name: string;
   description: string;
   task_count: number;
@@ -207,6 +209,7 @@ export interface CompareResponse {
 
 export interface CreateTaskPayload {
   id?: string;
+  agent_id?: string;
   message?: string;
   turns?: string[];
   expected?: Record<string, unknown>;
@@ -223,6 +226,10 @@ export interface AgentInfo {
   stream: boolean;
   built_in: boolean;
   has_auth: boolean;
+  suite_count?: number;
+  task_count?: number;
+  run_count?: number;
+  last_run_at?: string | null;
 }
 
 export interface AgentsResponse {

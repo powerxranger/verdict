@@ -2,7 +2,8 @@
 
 A small interactive workbench on top of Verdict: connect an agent, import a suite, run tasks live, inspect results, and compare versions.
 
-- **Agents:** connect any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport), test the connection, edit and delete agents
+- **Home (`/`):** simple connect page for any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport) with the agent contract inline and connected-agent workspace cards
+- **Per-agent workspaces (`/agents/<agent_id>/...`):** dedicated URLs and scoped tabs ? **Tasks**, **Run & Inspect**, **Runs**, **Compare**, **Batch**; agents, suites, tasks, runs, and batches are never mixed across agents
 - **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites
 - **Tasks:** filter by suite/category, search, add and delete custom tasks
 - **Run & inspect:** run one task live through the selected agent; inspect deterministic metrics, judge rubric/rationales, trace steps, and output
@@ -10,9 +11,20 @@ A small interactive workbench on top of Verdict: connect an agent, import a suit
 - **History + Compare:** saved runs (inspect, export JSON, delete) and run-to-run comparisons (regressions, judge deltas, metric/split deltas)
 - **Durable storage:** agents, suites, custom tasks, runs, and batches persist in Postgres via `DATABASE_URL` (SQLite fallback for local dev); agent API keys are encrypted at rest when `WORKBENCH_ENCRYPTION_KEY` is set
 
+## Workspace URLs
+
+| Route | Purpose |
+|---|---|
+| `/` | Home ? connect an agent, read the contract, open connected-agent workspaces |
+| `/agents/{agent_id}/tasks` | Agent suites, suite JSON import, task library, custom tasks (e.g. `/agents/roamly-ai/tasks`) |
+| `/agents/{agent_id}/run` | Run a task live and inspect trace, checks, and judge |
+| `/agents/{agent_id}/history` | Saved runs for the agent |
+| `/agents/{agent_id}/compare` | Compare two of the agent's runs |
+| `/agents/{agent_id}/batch` | Batch runs for the agent with live progress |
+
 ## Custom HTTP agent contract
 
-Any agent can be connected from the **Agents** tab by exposing a JSON endpoint:
+Any agent can be connected from the home page by exposing a JSON endpoint:
 
 ```http
 POST <endpoint URL>
@@ -85,7 +97,7 @@ Legacy convenience keys are also supported: `must_mention`, `must_not_mention`,
 
 ### Suite JSON import
 
-The **Suites** tab imports a suite file:
+The **Tasks** tab inside an agent workspace imports a suite file for that agent (the UI attaches the current `agent_id`; the API requires it):
 
 ```json
 {
@@ -173,25 +185,26 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/health` | Service status + judge availability |
-| `GET` | `/api/config` | Limits + judge availability |
-| `GET` | `/api/suites` | Imported suite summaries |
-| `POST` | `/api/suites/import` | Import/replace a suite JSON payload |
-| `DELETE` | `/api/suites/{id}` | Delete an imported suite |
-| `GET` | `/api/agents` | Connected agents (secrets redacted) |
-| `POST` | `/api/agents` | Add a custom HTTP agent |
+| `GET` | `/api/config` | Limits + judge availability + storage backend |
+| `GET` | `/api/agents` | Connected agents with per-agent suite/task/run counts (secrets redacted) |
+| `GET` | `/api/agents/{id}` | Single agent details + counts |
+| `POST` | `/api/agents` | Connect a custom HTTP agent |
 | `PUT` | `/api/agents/{id}` | Update an agent (name, URL, auth, stream mode, rotate/clear key) |
 | `DELETE` | `/api/agents/{id}` | Delete an agent |
 | `POST` | `/api/agents/{id}/test` | Send a ping task and report connection status |
-| `GET` | `/api/tasks` | Imported suite tasks + custom tasks |
-| `POST` | `/api/tasks` | Add a custom task |
+| `GET` | `/api/suites?agent_id=` | Imported suite summaries (scoped by agent when filtered) |
+| `POST` | `/api/suites/import` | Import/replace a suite JSON payload (`agent_id` required) |
+| `DELETE` | `/api/suites/{id}` | Delete an imported suite |
+| `GET` | `/api/tasks?agent_id=` | Imported suite tasks + custom tasks (scoped by agent when filtered) |
+| `POST` | `/api/tasks` | Add a custom task (`agent_id` required) |
 | `DELETE` | `/api/tasks/{id}` | Delete a custom task |
-| `GET` | `/api/runs` | Saved run summaries |
-| `POST` | `/api/runs` | Run one task live (`task_id`, `suite`, `agent_id`, optional judge) |
+| `GET` | `/api/runs?agent_id=&limit=` | Saved run summaries (filtered by agent) |
+| `POST` | `/api/runs` | Run one task live (`task_id`, `suite`, `agent_id`, optional judge; agent must own the task) |
 | `GET` | `/api/runs/{id}` | Full saved run (trace, metrics, output) |
 | `DELETE` | `/api/runs/{id}` | Delete a saved run |
 | `GET` | `/api/compare?baseline=&candidate=` | Verdict comparison report |
-| `POST` | `/api/batches` | Start a background batch run (`suite`, `agent_id`, optional `tier` / `task_ids` / `judge`) |
-| `GET` | `/api/batches` | Recent batch summaries (newest first) |
+| `POST` | `/api/batches` | Start a background batch run (`suite`, `agent_id`, optional `tier` / `task_ids` / `judge`; suite must belong to the agent) |
+| `GET` | `/api/batches?agent_id=` | Recent batch summaries (filtered by agent) |
 | `GET` | `/api/batches/{id}` | Batch progress, results, and summary |
 | `POST` | `/api/batches/{id}/cancel` | Request cancellation of a running/queued batch |
 | `DELETE` | `/api/batches/{id}` | Delete a completed/cancelled/failed batch record (task runs stay) |

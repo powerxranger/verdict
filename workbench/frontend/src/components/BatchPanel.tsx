@@ -176,7 +176,7 @@ export function BatchPanel({
             <p className="muted small">
               Batches execute tasks sequentially against the selected agent, save one run per task,
               and score each task with the suite's checks and optional judge rubric. Start a batch
-              from the <strong>Suites</strong> tab.
+              from the <strong>Tasks</strong> tab.
             </p>
           </div>
           <button className="secondary-button compact" onClick={() => void onRefresh()}>
@@ -185,7 +185,7 @@ export function BatchPanel({
         </div>
         {batches.length === 0 ? (
           <div className="empty-note">
-            No batch runs yet. Import a suite in the Suites tab and click Run Smoke or Run All.
+            No batch runs yet. Import a suite in the Tasks tab and click Run Smoke or Run All.
           </div>
         ) : (
           <div className="history-list">

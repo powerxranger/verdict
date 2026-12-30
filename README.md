@@ -23,14 +23,17 @@ Verdict contains no agent-specific adapters, suites, or rubrics in the codebase.
 
 Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.onrender.com)
 
-The Workbench has six surfaces:
+The Workbench is organized around agents and their own workspaces:
 
-1. **Agents** — connect HTTP agents (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport) and test connections
-2. **Suites** — import suite JSON files (paste or upload file), inspect/delete imported suites
-3. **Tasks + Run & inspect** — filter by suite/category, add custom tasks, run live, inspect trace steps, deterministic metrics, judge rubric, and output
-4. **History** — saved runs with pass/fail, deterministic counts, judge scores, latency
-5. **Compare** — metric/task/split deltas and regressions between runs
-6. **Batch** ? run a whole suite or a named tier sequentially with live progress, per-task results, judge averages, cancel/delete
+1. **Home (`/`)** ? connect an HTTP agent (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport) with the agent contract right beside the form; connected agents appear as workspace cards
+2. **Per-agent workspace (`/agents/<agent_id>/...`)** ? each agent gets its own URL and scoped tabs:
+   - **Tasks** (`/agents/<id>/tasks`) ? suites and task library for that agent (e.g. Roamly tasks at `/agents/roamly-ai/tasks`), suite JSON import, custom tasks, and suite batch triggers
+   - **Run & Inspect** (`/agents/<id>/run`) ? pick a task, run it live against that agent, inspect trace steps, deterministic checks, judge rubric, and output
+   - **Runs** (`/agents/<id>/history`) ? saved runs for that agent with inspect/delete
+   - **Compare** (`/agents/<id>/compare`) ? metric/task/split deltas between that agent's runs
+   - **Batch** (`/agents/<id>/batch`) ? full-suite or tier batch runs with live progress, per-task results, judge averages, cancel/delete
+
+Agents, suites, custom tasks, runs, and batches are strictly scoped per agent; importing a suite or creating a task requires the agent id, and cross-agent runs/batches are rejected.
 
 ```bash
 uv sync

@@ -61,8 +61,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const workbenchApi = {
   getConfig: () => request<ConfigResponse>('/api/config'),
-  listTasks: () => request<TasksResponse>('/api/tasks'),
-  listSuites: () => request<SuitesResponse>('/api/suites'),
+  listTasks: (agentId?: string) =>
+    request<TasksResponse>(
+      agentId ? `/api/tasks?agent_id=${encodeURIComponent(agentId)}` : '/api/tasks'
+    ),
+  listSuites: (agentId?: string) =>
+    request<SuitesResponse>(
+      agentId ? `/api/suites?agent_id=${encodeURIComponent(agentId)}` : '/api/suites'
+    ),
   importSuite: (payload: unknown) =>
     request<{ suite: SuiteInfo; task_count: number }>('/api/suites/import', {
       method: 'POST',
@@ -82,6 +88,8 @@ export const workbenchApi = {
       method: 'DELETE',
     }),
   listAgents: () => request<AgentsResponse>('/api/agents'),
+  getAgent: (agentId: string) =>
+    request<{ agent: AgentInfo }>(`/api/agents/${encodeURIComponent(agentId)}`),
   createAgent: (payload: CreateAgentPayload) =>
     request<{ agent: AgentInfo }>('/api/agents', {
       method: 'POST',
@@ -111,7 +119,13 @@ export const workbenchApi = {
     request<AgentTestResponse>(`/api/agents/${encodeURIComponent(agentId)}/test`, {
       method: 'POST',
     }),
-  listRuns: () => request<{ runs: RunListItem[] }>('/api/runs'),
+  listRuns: (agentId?: string, limit?: number) => {
+    const params = new URLSearchParams();
+    if (agentId) params.set('agent_id', agentId);
+    if (limit) params.set('limit', String(limit));
+    const query = params.toString();
+    return request<{ runs: RunListItem[] }>(`/api/runs${query ? `?${query}` : ''}`);
+  },
   getRun: (runId: string) =>
     request<RunRecord>(`/api/runs/${encodeURIComponent(runId)}`),
   deleteRun: (runId: string) =>
@@ -147,7 +161,10 @@ export const workbenchApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  listBatches: () => request<{ batches: BatchListItem[] }>('/api/batches'),
+  listBatches: (agentId?: string) =>
+    request<{ batches: BatchListItem[] }>(
+      agentId ? `/api/batches?agent_id=${encodeURIComponent(agentId)}` : '/api/batches'
+    ),
   getBatch: (batchId: string) =>
     request<BatchJob>(`/api/batches/${encodeURIComponent(batchId)}`),
   cancelBatch: (batchId: string) =>
