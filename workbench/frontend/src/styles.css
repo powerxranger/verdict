@@ -4766,13 +4766,6 @@ a:focus-visible,
   scroll-margin-top: 88px;
 }
 
-.contract-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.95rem;
-}
-
 .contract-foot code,
 .empty-note code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

@@ -133,14 +133,6 @@ export default function App() {
               {config.storage === 'postgres' ? 'Postgres' : 'SQLite'}
             </span>
           )}
-          <a
-            className="nav-link nav-external"
-            href="https://github.com/powerxranger/verdict"
-            target="_blank"
-            rel="noreferrer"
-          >
-            GitHub {'\u2197'}
-          </a>
           <Link to="/#connect" className="primary-button compact nav-connect">
             Publish Agent
           </Link>
