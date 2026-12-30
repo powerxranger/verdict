@@ -1,85 +1,91 @@
 # Verdict — Interview Demo Script
 
 **Live Workbench:** https://verdict-workbench.vercel.app
+**Home:** https://verdict-workbench.vercel.app/
+**Roamly Tasks:** https://verdict-workbench.vercel.app/agents/roamly-ai/tasks
+**Recipe Agent Tasks:** https://verdict-workbench.vercel.app/agents/recipe-agent/tasks
 **API:** https://verdict-workbench-api.onrender.com (`/health`, `/api/config`)
 **Database:** Neon Postgres (`hidden-waterfall-97189766`, `aws-us-west-2`) — durable across restarts
 
-> **One-line pitch:** *"Verdict is an agent-agnostic evaluation harness. There is zero agent-specific code in this repo — I connect agents over a generic JSON/SSE contract and import suites, checks, and judge rubrics as JSON through the UI. The live demo evaluates Roamly AI and a small Recipe Agent through the exact same UI."*
+> **One-line pitch:** *"Verdict is an agent-agnostic evaluation platform. The home page is just: connect an agent by giving us an HTTP endpoint, with the protocol right beside the form. Every agent gets its own workspace URL with its own tasks, runs, and batches — no agent-specific code in Verdict."*
 
 ---
 
 ## What to show (10-minute flow)
 
-### 1. Open the Workbench (landing state)
-- Top bar: **judge ready** + **storage postgres (durable)**
-- Sidebar: tasks from two imported suites (`roamly-travel` 47 tasks, `recipe-agent` 8 tasks) + custom tasks
-- Tabs: Run & inspect · History · Compare · Agents · Suites · Batch
+### 1. Home page (`/`) — simple connect page
+- Hero: **Evaluate any agent. Just point us at an endpoint.**
+- Left: **Connect an Agent** form (name, endpoint URL, response mode JSON/SSE, auth header/scheme, API key)
+- Right: **Agent Contract** instructions — `POST` payload, JSON response shape, SSE events (`node_start` / `node_complete` / `complete` / `error`)
+- Below: **Connected Agents** workspace cards with suites/tasks/runs counts
+- Talking point: *"Adding a new agent is just this form — no Verdict code changes."*
 
-### 2. Agents tab — the contract
-- Show the two connected agents:
-  - **Roamly AI** — SSE stream, `X-Eval-Key` auth, API key stored server-side (encrypted at rest with `WORKBENCH_ENCRYPTION_KEY`)
-  - **Recipe Agent** — SSE stream, no auth, deterministic
-- Point out the contract shown inline: same `POST` payload (`task_id`, `input`, `expected`, `metadata`), JSON or SSE response (`node_start` / `node_complete` / `complete` / `error`).
-- Optional: click **Edit** on an agent to show rename / URL / key rotation without recreating it; click **Test connection**.
+### 2. Separate workspace per agent (URLs!)
+Each agent has its own route and scoped tabs:
+- `/agents/roamly-ai/tasks` — **Roamly tasks page** (47 tasks across its suites + custom tasks)
+- `/agents/recipe-agent/tasks` — Recipe Agent's 8 tasks
+- `/agents/<id>/run` — Run & Inspect
+- `/agents/<id>/history` — Runs
+- `/agents/<id>/compare` — Compare
+- `/agents/<id>/batch` — Batch runs
 
-### 3. Suites tab — suite JSON import
-- Show suite cards: task counts, tiers (`smoke`), judge rubric badge.
-- Explain a suite file bundles:
-  - tasks (prompt or `turns`)
-  - declarative `expected.checks` (`equals`, `contains_all`, `non_empty`, `array_length_*`, `min_length`, `truthy`, `last_equals`)
-  - `judge` rubric config (`criteria`, `system_prompt`, optional `when` gating, custom headline metric)
-  - `tiers` and `metadata.public_sample` for showcase vs held-out splits
-- Import a suite by paste/file upload (re-import replaces same name).
+Nothing is mixed: suites, custom tasks, runs, and batches all belong to one agent; backend rejects cross-agent run/batch requests.
 
-### 4. Fast live demo — Recipe Agent (free, deterministic)
-- Select a recipe task (e.g. `vegan-gluten-free-tacos` or multi-turn `multi-turn-refinement`).
-- Run task live → show:
-  - trace steps `parse_request → select_recipe → format_answer` with timings
+### 3. Roamly Tasks page (`/agents/roamly-ai/tasks`)
+- Agent header: endpoint URL, SSE badge, auth configured, suite/task/run counts; `Test Connection`, `Edit Agent`, `Delete Agent`
+- Suites section: `roamly-travel` card (47 tasks, judge rubric), **Run Smoke (4)** / **Run All (47)** buttons, Delete
+- **Batch Defaults** bar: LLM Judge checkbox + threshold
+- **Roamly AI Tasks** library: search, suite filter, category filter; task cards show `Smoke` / `Showcase` badges; click any task → opens Run & Inspect for that task
+- Import another suite JSON or add a custom task (scoped to Roamly)
+
+### 4. Fast live demo — Recipe Agent workspace
+- Open `/agents/recipe-agent/tasks` → click `vegan-gluten-free-tacos` or open `/agents/recipe-agent/run?task=recipe-agent%3Avegan-gluten-free-tacos`
+- Run Task → show:
+  - trace steps `parse_request → select_recipe → format_answer`
   - deterministic checks passing (dietary, servings, time, ingredients, steps)
-  - judge rubric (`recipe_quality`, criteria helpfulness/accuracy) with rationales
-  - Export JSON button / Delete run in History
-- Optional: Suites → **Run smoke (4)** on Recipe Agent → Batch tab shows live progress, 4/4 passed, judge avg ~4.25.
+  - judge rubric (`recipe_quality`, helpfulness/accuracy) with rationales
+  - Response tab: generic output viewer (Answer + Structured Output + Raw JSON)
+- Optional: Tasks → **Run Smoke (4)** → Batch tab shows 4/4 passed, judge avg ~4.25
 
-### 5. Deep live demo — Roamly AI (real agent, real trace)
-- Select a Roamly task (e.g. `paris-spring-5d` or `clarify-missing-origin`), Run task live:
-  - SSE trace with LangGraph node steps (`router → flights/hotels/weather/itinerary/essentials` or `router → quick_reply`)
-  - deterministic checks + plan judge rubric (5 criteria, rationales, threshold)
-  - metadata: router `intents`, `response_types`, `llm_calls`, `usage`
-- History → inspect a past run; **Compare** two runs for metric/split/task regressions.
-- Batch tab → show completed batches:
-  - Roamly smoke tier (4 tasks): show judge pass/fail detection (e.g. one plan below threshold) and aggregate judge average
-  - full 47-task batch (if run) for held-out/showcase split and pass rate
+### 5. Deep live demo — Roamly AI workspace
+- Open `/agents/roamly-ai/run` → pick `paris-spring-5d` or `clarify-missing-origin` → Run Task
+- Show SSE trace (`router → flights/hotels/weather/itinerary` or `router → quick_reply`), deterministic checks, plan judge rubric with 5 criteria, metadata (`intents`, `response_types`, `llm_calls`)
+- Runs tab → search/filter history, inspect or delete a run
+- Compare tab → compare two Roamly runs for metric/split/task deltas
+- Batch tab → completed batches, including the **full 47-task run** (28/47 passed, 59.6%, judge avg 3.49) and smoke tier
 
 ### 6. Architecture close
 - **Transport:** `verdict.agents.http.HttpAgent` — generic JSON + SSE, SSRF guard, auth headers, timeouts
-- **Scoring:** `verdict.suites.generic.GenericSuite` declarative check engine; `verdict.suites.loader.DeclarativeSuite` suite JSON loader shared by Workbench + CLI
-- **Judge:** `verdict.judge.RubricJudge` driven entirely by suite config (`when` gating, custom metrics)
-- **Workbench:** React/Vite UI + FastAPI API; rate limits, concurrency gates, batch runner
-- **Storage:** SQLAlchemy `records` table on Neon Postgres; SQLite local fallback; legacy JSON migration; agent API keys encrypted at rest
-- **CLI:** `verdict run --suite-file ... --agent-url ... --stream` runs the same engine in CI
-- **Proof of portability:** same UI evaluates Roamly (LLM, streaming, billable) and Recipe Agent (deterministic, separate repo/service) without touching Verdict code.
+- **Scoring:** `verdict.suites.generic.GenericSuite` declarative checks; `verdict.suites.loader.DeclarativeSuite` suite JSON loader (shared by Workbench + CLI)
+- **Judge:** `verdict.judge.RubricJudge` driven by suite config (`when` gating, custom metrics)
+- **Workbench:** React/Vite + React Router + FastAPI; rate limits, concurrency gates, batch runner
+- **Storage:** SQLAlchemy `records` table (Neon Postgres), SQLite local fallback, legacy JSON migration, agent API keys encrypted at rest
+- **Proof of portability:** same home page + workspace evaluates Roamly (LLM, streaming, billable) and Recipe Agent (deterministic, separate repo/service) with zero Verdict code changes
 
 ---
 
 ## Q&A talking points
 
 **"How do you add a new agent?"**
-Add a thin endpoint implementing the contract (`POST` JSON or SSE), then connect it in the Agents tab — no Verdict code changes. Recipe Agent is a ~200-line FastAPI service proving this.
+Enter its endpoint URL on the home page, choose JSON or SSE, optionally add auth — Verdict creates a dedicated workspace for it. Recipe Agent is a ~200-line FastAPI service proving this.
 
 **"How do you write evals?"**
-Suite JSON defines tasks, declarative checks, tiers, and optional judge rubric. Checks are deterministic and fast; the judge only runs where `when` gates match.
+Inside an agent's Tasks tab, import suite JSON with tasks, declarative checks, tiers, and an optional judge rubric. Checks are deterministic; the judge only runs where `when` gates match.
+
+**"How do you keep things separated per agent?"**
+Agents, suites, custom tasks, runs, and batches are linked by `agent_id`; scoped API queries and ownership checks reject cross-agent runs and batches.
 
 **"How do you keep benchmark leakage out?"**
-`metadata.public_sample: true` marks public showcase tasks; held-out tasks are reported separately in reports/compare/batch splits.
+`metadata.public_sample: true` marks public showcase tasks; held-out tasks report separately in reports/compare/batch splits.
 
 **"What stops abuse of the public demo?"**
-Per-IP + global run limits, concurrency gates, and separate batch limits; API keys never reach the browser.
+Per-IP + global run limits, concurrency gates, separate batch limits; API keys never reach the browser and are encrypted at rest.
 
 **"What happens on restart?"**
-State is in Neon Postgres — agents, suites, runs, batches survive restarts (verified live). Only actively running batches are marked `interrupted` on restart to avoid silent partial runs.
+State lives in Neon Postgres — agents, suites, tasks, runs, and batches survive restarts.
 
-**"What does the eval find?"**
-Example: in the Roamly smoke tier, deterministic checks pass 7/7 but the rubric judge flags a plan (budget arithmetic/pacing) below the 3.5 threshold — showing why both deterministic and LLM-judge signals matter.
+**"What did the eval find?"**
+Full 47-task Roamly batch: 28/47 passed; 12 tasks failed only on rubric judge quality while deterministic checks passed 7/7; real multi-turn itinerary errors on 3 tasks; intent mismatches on infeasible-route tasks. Recipe Agent smoke batch: 4/4 passed, judge avg 4.25.
 
 ---
 
@@ -87,9 +93,11 @@ Example: in the Roamly smoke tier, deterministic checks pass 7/7 but the rubric 
 
 | Component | URL |
 |---|---|
-| Workbench UI | https://verdict-workbench.vercel.app |
+| Workbench Home | https://verdict-workbench.vercel.app |
+| Roamly Tasks workspace | https://verdict-workbench.vercel.app/agents/roamly-ai/tasks |
+| Recipe Agent workspace | https://verdict-workbench.vercel.app/agents/recipe-agent/tasks |
 | Workbench API | https://verdict-workbench-api.onrender.com |
-| Roamly eval endpoint (in Roamly repo) | https://roamly-backend-40vo.onrender.com/api/eval |
+| Roamly eval endpoint (Roamly repo) | https://roamly-backend-40vo.onrender.com/api/eval |
 | Recipe Agent service | https://recipe-agent-ps8r.onrender.com/api/eval |
 | Verdict repo | https://github.com/powerxranger/verdict |
 | Recipe Agent repo | https://github.com/powerxranger/recipe-agent |

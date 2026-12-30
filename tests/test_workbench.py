@@ -28,6 +28,7 @@ def _client(tmp_path: Path, monkeypatch, **limits) -> TestClient:
 
 def _recipe_suite_payload() -> dict:
     return {
+        "agent_id": "recipe-agent",
         "name": "Recipe Eval Suite",
         "description": "Declarative checks + judge rubric imported through the UI.",
         "tiers": {"smoke": ["recipe-1"]},
@@ -219,6 +220,7 @@ def test_agent_crud_secret_redaction_connection_and_validation(tmp_path: Path, m
 
 def test_import_list_delete_suite_and_tasks(tmp_path: Path, monkeypatch) -> None:
     client = _client(tmp_path, monkeypatch)
+    _create_agent(client)
     imported = client.post("/api/suites/import", json=_recipe_suite_payload())
     assert imported.status_code == 201, imported.text
     suite = imported.json()["suite"]
@@ -228,6 +230,8 @@ def test_import_list_delete_suite_and_tasks(tmp_path: Path, monkeypatch) -> None
 
     suites = client.get("/api/suites").json()["suites"]
     assert [item["id"] for item in suites] == ["recipe-eval-suite"]
+    assert suites[0]["agent_id"] == "recipe-agent"
+    assert suites[0]["has_judge"] is True
 
     tasks = client.get("/api/tasks").json()["tasks"]
     assert [item["id"] for item in tasks] == ["recipe-1", "recipe-2"]
@@ -257,8 +261,15 @@ def test_import_list_delete_suite_and_tasks(tmp_path: Path, monkeypatch) -> None
 def test_import_suite_validation_errors(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("WORKBENCH_MAX_TASK_CHARS", "200")
     client = _client(tmp_path, monkeypatch)
+    _create_agent(client)
     base = _recipe_suite_payload()
 
+    missing_agent = _recipe_suite_payload()
+    missing_agent.pop("agent_id")
+    assert client.post("/api/suites/import", json=missing_agent).status_code == 400
+    unknown_agent = _recipe_suite_payload()
+    unknown_agent["agent_id"] = "missing-agent"
+    assert client.post("/api/suites/import", json=unknown_agent).status_code == 400
     assert client.post("/api/suites/import", json={**base, "name": "custom"}).status_code == 400
     assert client.post("/api/suites/import", json={"name": "empty", "tasks": []}).status_code == 400
 
@@ -281,10 +292,17 @@ def test_import_suite_validation_errors(tmp_path: Path, monkeypatch) -> None:
 
 def test_custom_task_crud_and_validation(tmp_path: Path, monkeypatch) -> None:
     client = _client(tmp_path, monkeypatch)
+    _create_agent(client)
+    missing_agent = client.post(
+        "/api/tasks",
+        json={"id": "no-agent", "message": "Suggest a vegetarian dinner."},
+    )
+    assert missing_agent.status_code == 400
     created = client.post(
         "/api/tasks",
         json={
             "id": "My Test Task",
+            "agent_id": "recipe-agent",
             "message": "Suggest a vegetarian dinner.",
             "expected": {
                 "must_mention": ["lentil"],
@@ -307,14 +325,22 @@ def test_custom_task_crud_and_validation(tmp_path: Path, monkeypatch) -> None:
     assert "response_type" not in task["expected"]
 
     duplicate = client.post(
-        "/api/tasks", json={"id": "my-test-task", "message": "Another task"}
+        "/api/tasks",
+        json={"id": "my-test-task", "agent_id": "recipe-agent", "message": "Another task"},
     )
     assert duplicate.status_code == 409
-    assert client.post("/api/tasks", json={"id": "empty", "message": "   "}).status_code == 400
+    assert (
+        client.post(
+            "/api/tasks",
+            json={"id": "empty", "agent_id": "recipe-agent", "message": "   "},
+        ).status_code
+        == 400
+    )
     bad_checks = client.post(
         "/api/tasks",
         json={
             "id": "bad-check-task",
+            "agent_id": "recipe-agent",
             "message": "Do something",
             "expected": {"checks": [{"name": "x", "type": "unsupported"}]},
         },
@@ -338,8 +364,8 @@ def test_run_imported_suite_with_checks_and_judge(tmp_path: Path, monkeypatch) -
     monkeypatch.setattr("verdict.workbench.app.judge_results", _fake_judge_results)
     client = _client(tmp_path, monkeypatch)
     monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
-    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
     _create_agent(client, stream=True)
+    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
 
     ran = client.post(
         "/api/runs",
@@ -425,6 +451,7 @@ def test_run_custom_task_has_no_judge_and_uses_generic_checks(tmp_path: Path, mo
         "/api/tasks",
         json={
             "id": "custom-lunch",
+            "agent_id": "recipe-agent",
             "message": "Suggest lunch.",
             "expected": {
                 "checks": [
@@ -459,8 +486,8 @@ def test_run_custom_task_has_no_judge_and_uses_generic_checks(tmp_path: Path, mo
 def test_run_rate_limit_per_ip(tmp_path: Path, monkeypatch) -> None:
     _install_fake_http_agent(monkeypatch, {"answer": "Lentil soup"})
     client = _client(tmp_path, monkeypatch, per_ip=1)
-    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
     _create_agent(client)
+    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
 
     first = client.post(
         "/api/runs",
@@ -477,11 +504,16 @@ def test_run_rate_limit_per_ip(tmp_path: Path, monkeypatch) -> None:
 
 def test_data_persists_across_app_instances(tmp_path: Path, monkeypatch) -> None:
     client = _client(tmp_path, monkeypatch)
-    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
     _create_agent(client)
+    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
     created = client.post(
         "/api/tasks",
-        json={"id": "persisted-task", "message": "Persist me.", "expected": {"must_mention": ["x"]}},
+        json={
+            "id": "persisted-task",
+            "agent_id": "recipe-agent",
+            "message": "Persist me.",
+            "expected": {"must_mention": ["x"]},
+        },
     )
     assert created.status_code == 201
 
@@ -515,8 +547,8 @@ def test_batch_run_tier_progress_and_persistence(tmp_path: Path, monkeypatch) ->
         lambda task: {"answer": f"Lentil recipe for {task.id}."},
     )
     with _client(tmp_path, monkeypatch) as client:
-        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
         _create_agent(client)
+        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
 
         started = client.post(
             "/api/batches",
@@ -564,8 +596,8 @@ def test_batch_all_tasks_with_judge_and_limits(tmp_path: Path, monkeypatch) -> N
     monkeypatch.setenv("WORKBENCH_BATCH_MAX_TASKS", "5")
     with _client(tmp_path, monkeypatch) as client:
         monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
-        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
         _create_agent(client)
+        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
 
         # Unknown tier/task and over-limit batches are rejected.
         bad_tier = client.post(
@@ -622,8 +654,8 @@ def test_batch_task_limit_and_validation(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("WORKBENCH_BATCH_MAX_TASKS", "1")
     _install_fake_http_agent(monkeypatch, {"answer": "Lentil."})
     with _client(tmp_path, monkeypatch) as client:
-        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
         _create_agent(client)
+        assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
         too_many = client.post(
             "/api/batches",
             json={"suite": "recipe-eval-suite", "agent_id": "recipe-agent"},
@@ -734,3 +766,76 @@ def test_update_agent_and_delete_run(tmp_path: Path, monkeypatch) -> None:
     assert client.get(f"/api/runs/{run_id}").status_code == 404
     assert client.get("/api/runs").json()["runs"] == []
     assert client.delete(f"/api/runs/{run_id}").status_code == 404
+
+
+def test_agent_scoping_filters_and_ownership(tmp_path: Path, monkeypatch) -> None:
+    _install_fake_http_agent(monkeypatch, {"answer": "Lentil soup for everyone."})
+    client = _client(tmp_path, monkeypatch)
+    _create_agent(client, agent_id="recipe-agent")
+    _create_agent(client, agent_id="other-agent")
+    assert client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
+    other_suite = {
+        "agent_id": "other-agent",
+        "name": "Other Suite",
+        "tasks": [{"id": "other-1", "message": "Do other work."}],
+    }
+    assert client.post("/api/suites/import", json=other_suite).status_code == 201
+    custom = client.post(
+        "/api/tasks",
+        json={"id": "recipe-custom", "agent_id": "recipe-agent", "message": "Custom recipe."},
+    )
+    assert custom.status_code == 201
+
+    recipe_suites = client.get("/api/suites", params={"agent_id": "recipe-agent"}).json()["suites"]
+    assert [item["id"] for item in recipe_suites] == ["recipe-eval-suite"]
+    other_suites = client.get("/api/suites", params={"agent_id": "other-agent"}).json()["suites"]
+    assert [item["id"] for item in other_suites] == ["other-suite"]
+
+    recipe_tasks = client.get("/api/tasks", params={"agent_id": "recipe-agent"}).json()["tasks"]
+    assert {item["id"] for item in recipe_tasks} == {"recipe-1", "recipe-2", "recipe-custom"}
+    other_tasks = client.get("/api/tasks", params={"agent_id": "other-agent"}).json()["tasks"]
+    assert {item["id"] for item in other_tasks} == {"other-1"}
+
+    detail = client.get("/api/agents/recipe-agent")
+    assert detail.status_code == 200
+    stats = detail.json()["agent"]
+    assert stats["suite_count"] == 1
+    assert stats["task_count"] == 3
+    agents = {item["id"]: item for item in client.get("/api/agents").json()["agents"]}
+    assert agents["recipe-agent"]["task_count"] == 3
+    assert agents["other-agent"]["task_count"] == 1
+
+    # Cross-agent run/batch requests are rejected.
+    mismatch = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "other-agent",
+            "judge": False,
+        },
+    )
+    assert mismatch.status_code == 400
+    assert "belongs to agent" in mismatch.json()["detail"]
+    batch_mismatch = client.post(
+        "/api/batches",
+        json={"suite": "recipe-eval-suite", "agent_id": "other-agent"},
+    )
+    assert batch_mismatch.status_code == 400
+    assert "not assigned to agent" in batch_mismatch.json()["detail"]
+
+    ran = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "recipe-agent",
+            "judge": False,
+        },
+    )
+    assert ran.status_code == 200
+    recipe_runs = client.get("/api/runs", params={"agent_id": "recipe-agent"}).json()["runs"]
+    other_runs = client.get("/api/runs", params={"agent_id": "other-agent"}).json()["runs"]
+    assert len(recipe_runs) == 1
+    assert other_runs == []
+    assert client.get("/api/agents/missing").status_code == 404

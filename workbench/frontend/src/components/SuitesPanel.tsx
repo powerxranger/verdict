@@ -9,11 +9,15 @@ function errorMessage(error: unknown): string {
 }
 
 export function SuitesPanel({
+  agentId,
+  agentName,
   suites,
   onChanged,
   onUseSuite,
   onRunBatch,
 }: {
+  agentId: string;
+  agentName: string;
   suites: SuiteInfo[];
   onChanged: () => Promise<void>;
   onUseSuite: (suiteId: string) => void | Promise<void>;
@@ -52,7 +56,7 @@ export function SuitesPanel({
     }
     setImporting(true);
     try {
-      const result = await workbenchApi.importSuite(parsed);
+      const result = await workbenchApi.importSuite({ ...(parsed as Record<string, unknown>), agent_id: agentId });
       setSuccess(
         `Imported "${result.suite.name}" with ${result.task_count} task${result.task_count === 1 ? '' : 's'}.`
       );
@@ -86,8 +90,8 @@ export function SuitesPanel({
           <div>
             <h3>Suites</h3>
             <p className="muted small">
-              Suites bundle tasks, declarative checks, tiers, and an optional judge rubric.
-              Import a suite JSON file to evaluate an agent against it.
+              Suites for <strong>{agentName}</strong> bundle tasks, declarative checks, tiers, and an optional
+              judge rubric. Import a suite JSON file to evaluate this agent against it.
             </p>
           </div>
         </div>
@@ -136,6 +140,11 @@ export function SuitesPanel({
               </div>
             </div>
           ))}
+          {suites.length === 0 && (
+            <div className="empty-note">
+              No suites imported for this agent yet. Import a suite JSON below to add tasks.
+            </div>
+          )}
         </div>
       </section>
 
