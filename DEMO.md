@@ -23,7 +23,7 @@
 ## Demo flow (8–10 minutes)
 
 ### 1. Home + navbar (`/`)
-- **Navbar:** `Verdict` ink-seal brand, `Home`, `Agents`, direct links to `Roamly AI` and `Recipe Agent`, `Methodology`, storage/judge status dot, and **Publish Agent**. No GitHub link in the UI — it stays product-focused.
+- **Navbar:** `Verdict` ink-seal brand, `Home`, an `Agents ▾` menu, `Methodology`, storage/judge status dot, and **Publish Agent**. The Agents menu holds **All Agents** plus every public agent with its pass rate (`Roamly AI · 61% pass`, `Recipe Agent · 100% pass`) — new agents appear there automatically. No GitHub link in the UI — it stays product-focused.
 - **Home hero:** *"Evaluate any agent. Just point us at an endpoint."* + live trace card.
 - **Publish an Agent:** Name, Response Mode, Endpoint URL; optional description, website URL, API key, auth header/scheme under *Details, authentication & options*. Submitting returns a one-time owner token banner on the new agent's page.
 - **Agent Contract:** 3-step summary with collapsible request / JSON / SSE examples, plus **Contract & Scoring →** linking to `/methodology`.
@@ -70,7 +70,7 @@ Steps:
 1. Open the agent's `/health` once if it may be asleep (Render free tier cold-starts in ~15–40s; Verdict's HTTP agent retries gateway errors automatically).
 2. Home → **Publish Agent** → name, endpoint URL, Response Mode **SSE stream**, under *Details, authentication & options* set Auth Header `X-Eval-Key`, Auth Scheme blank, API Key from local `.env` → **Publish Agent**. Save the one-time owner token banner.
 3. In the new workspace → **Tasks** → **Import Suite JSON** → paste `suite/<name>-suite.json` → **Run Smoke (4)** (batch runs in background; ~1–2 min with judge) or **Run All**. It lands on the **Batches** tab with live progress and per-task results.
-4. The agent appears in the navbar and `/agents` automatically with public results.
+4. The agent appears in the **Agents ▾** menu and `/agents` automatically with public results.
 - Talking point: *"The platform has zero agent-specific code — adding an agent is just Publish + import a JSON suite."*
 
 ### 7. Owner tokens (the only management key)

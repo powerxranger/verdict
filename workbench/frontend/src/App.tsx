@@ -12,6 +12,7 @@ import type { AgentInfo, ConfigResponse } from './types';
 import { errorMessage } from './utils';
 import { Loader } from './components/Loader';
 import { BrandMark } from './components/BrandMark';
+import { AgentsMenu } from './components/AgentsMenu';
 import { HomePage } from './pages/HomePage';
 import { AgentPage } from './pages/AgentPage';
 import { AgentsDirectoryPage } from './pages/AgentsDirectoryPage';
@@ -111,14 +112,7 @@ export default function App() {
           <NavLink to="/" end className={navClass}>
             Home
           </NavLink>
-          <NavLink to="/agents" end className={navClass}>
-            Agents
-          </NavLink>
-          {agents.slice(0, 6).map((agent) => (
-            <NavLink key={agent.id} to={`/agents/${agent.id}`} className={navClass}>
-              {agent.name}
-            </NavLink>
-          ))}
+          <AgentsMenu agents={agents} />
           <NavLink to="/methodology" className={navClass}>
             Methodology
           </NavLink>
