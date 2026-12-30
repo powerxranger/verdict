@@ -145,7 +145,7 @@ export function AgentsPanel({
                     <strong>{agent.name}</strong>
                     <span className="chip">{agent.adapter}</span>
                     <span className="chip">{agent.stream ? 'sse' : 'json'}</span>
-                    {agent.has_auth && <span className="chip">auth configured</span>}
+                    {agent.has_auth && <span className="chip">Auth Configured</span>}
                   </div>
                   <div className="meta-line">
                     <span>{agent.id}</span>
@@ -164,7 +164,7 @@ export function AgentsPanel({
                     onClick={() => void testConnection(agent)}
                     disabled={testingId === agent.id}
                   >
-                    {testingId === agent.id ? 'Testing...' : 'Test connection'}
+                    {testingId === agent.id ? 'Testing...' : 'Test Connection'}
                   </button>
                   <button
                     className="secondary-button compact"
@@ -199,7 +199,7 @@ export function AgentsPanel({
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h3>{editingId ? `Edit agent: ${editingId}` : 'Connect an HTTP agent'}</h3>
+            <h3>{editingId ? `Edit agent: ${editingId}` : 'Connect an HTTP Agent'}</h3>
             <p className="muted small">
               API keys are stored server-side (encrypted at rest when{' '}
               <code>WORKBENCH_ENCRYPTION_KEY</code> is configured) and never returned to the browser. Local/private
@@ -239,7 +239,7 @@ export function AgentsPanel({
             />
           </label>
           <label>
-            <span>API key {editingId ? '(leave blank to keep current key)' : '(optional)'}</span>
+            <span>API Key {editingId ? '(leave blank to keep current key)' : '(optional)'}</span>
             <input
               type="password"
               value={apiKey}
@@ -249,7 +249,7 @@ export function AgentsPanel({
           </label>
           <div className="form-grid">
             <label>
-              <span>Response mode</span>
+              <span>Response Mode</span>
               <select
                 value={transport}
                 onChange={(event) => setTransport(event.target.value as 'json' | 'sse')}
@@ -259,7 +259,7 @@ export function AgentsPanel({
               </select>
             </label>
             <label>
-              <span>Auth header</span>
+              <span>Auth Header</span>
               <input
                 value={authHeader}
                 onChange={(event) => setAuthHeader(event.target.value)}
@@ -268,7 +268,7 @@ export function AgentsPanel({
             </label>
           </div>
           <label>
-            <span>Auth scheme</span>
+            <span>Auth Scheme</span>
             <input
               value={authScheme}
               onChange={(event) => setAuthScheme(event.target.value)}
@@ -283,7 +283,7 @@ export function AgentsPanel({
               </button>
             )}
             <button type="submit" className="primary-button" disabled={saving}>
-              {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add agent'}
+              {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Add Agent'}
             </button>
           </div>
         </form>

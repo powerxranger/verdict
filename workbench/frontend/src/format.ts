@@ -13,7 +13,7 @@ export function formatUsd(value?: number | null): string {
 
 export function formatScore(value?: number | null): string {
   if (value === null || value === undefined) return '—';
-  return `${value.toFixed(1)} / 5`;
+  return `${value.toFixed(2)} / 5`;
 }
 
 export function formatPercent(value?: number | null): string {
@@ -34,10 +34,28 @@ export function formatDate(value?: string | null): string {
   });
 }
 
-export function isJudgeMetric(name: string): boolean {
-  return name === 'plan_quality' || name.startsWith('judge_');
+type MetricLike = {
+  name: string;
+  metadata?: Record<string, unknown> | null;
+};
+
+export function isJudgeMetric(metricOrName: string | MetricLike): boolean {
+  if (typeof metricOrName === 'string') {
+    return (
+      metricOrName === 'plan_quality' ||
+      metricOrName.startsWith('judge_') ||
+      metricOrName.endsWith('_quality')
+    );
+  }
+  const metadata = metricOrName.metadata || {};
+  if (metadata && typeof metadata === 'object' && metadata.overall_5 != null) {
+    return true;
+  }
+  return isJudgeMetric(metricOrName.name);
 }
 
 export function prettyLabel(name: string): string {
-  return name.replace(/_/g, ' ');
+  return name
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 }
