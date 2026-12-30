@@ -10,6 +10,7 @@ import type {
   CreateTaskPayload,
   RunListItem,
   RunRecord,
+  SubmitAgentResponse,
   SuiteInfo,
   SuitesResponse,
   TasksResponse,
@@ -18,6 +19,62 @@ import type {
 
 const BASE_URL = (import.meta.env.VITE_WORKBENCH_API_URL || '').replace(/\/+$/, '');
 const ADMIN_KEY_STORAGE = 'verdict_admin_key';
+const OWNER_TOKENS_STORAGE = 'verdict_owner_tokens';
+
+function readOwnerTokens(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(OWNER_TOKENS_STORAGE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const tokens: Record<string, string> = {};
+    for (const [agentId, token] of Object.entries(parsed)) {
+      if (typeof agentId === 'string' && typeof token === 'string' && token) {
+        tokens[agentId] = token;
+      }
+    }
+    return tokens;
+  } catch {
+    return {};
+  }
+}
+
+let ownerTokens: Record<string, string> = readOwnerTokens();
+
+function writeOwnerTokens(tokens: Record<string, string>): void {
+  ownerTokens = tokens;
+  try {
+    if (Object.keys(tokens).length) {
+      window.localStorage.setItem(OWNER_TOKENS_STORAGE, JSON.stringify(tokens));
+    } else {
+      window.localStorage.removeItem(OWNER_TOKENS_STORAGE);
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+export function getOwnedAgentIds(): string[] {
+  return Object.keys(ownerTokens);
+}
+
+export function rememberOwnerToken(agentId: string, token: string): void {
+  const cleaned = (token || '').trim();
+  if (!agentId || !cleaned) return;
+  writeOwnerTokens({ ...ownerTokens, [agentId]: cleaned });
+}
+
+export function forgetOwnerToken(agentId: string): void {
+  if (!(agentId in ownerTokens)) return;
+  const next = { ...ownerTokens };
+  delete next[agentId];
+  writeOwnerTokens(next);
+}
+
+export function getOwnerTokensHeader(): string | null {
+  const values = Object.values(ownerTokens);
+  return values.length ? values.join(',') : null;
+}
 
 let adminKey = '';
 try {
@@ -57,6 +114,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: {
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         ...(adminKey ? { 'X-Workbench-Key': adminKey } : {}),
+        ...(getOwnerTokensHeader() ? { 'X-Agent-Owner-Tokens': getOwnerTokensHeader() as string } : {}),
         ...(init?.headers || {}),
       },
     });
@@ -117,6 +175,11 @@ export const workbenchApi = {
     request<{ agent: AgentInfo }>(`/api/agents/${encodeURIComponent(agentId)}`),
   createAgent: (payload: CreateAgentPayload) =>
     request<{ agent: AgentInfo }>('/api/agents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  submitAgent: (payload: CreateAgentPayload) =>
+    request<SubmitAgentResponse>('/api/agents/submit', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

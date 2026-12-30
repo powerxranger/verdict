@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { workbenchApi } from '../api';
+import { rememberOwnerToken, workbenchApi } from '../api';
 import type { ConfigResponse } from '../types';
 import { errorMessage } from '../utils';
 
 export function HomePage({
   config,
-  adminRequired,
   adminUnlocked,
-  onRequestUnlock,
   onAgentsChanged,
 }: {
   config: ConfigResponse | null;
-  adminRequired: boolean;
   adminUnlocked: boolean;
-  onRequestUnlock: () => void;
   onAgentsChanged: () => Promise<void>;
 }) {
   const navigate = useNavigate();
@@ -46,7 +42,7 @@ export function HomePage({
     setSaving(true);
     setError('');
     try {
-      const created = await workbenchApi.createAgent({
+      const payload = {
         id: agentId.trim() || undefined,
         name: name.trim(),
         description: description.trim() || undefined,
@@ -56,17 +52,25 @@ export function HomePage({
         auth_header: authHeader.trim() || 'Authorization',
         auth_scheme: authScheme.trim(),
         stream: transport === 'sse',
-      });
-      await onAgentsChanged();
-      navigate(`/agents/${created.agent.id}`);
+      };
+      if (adminUnlocked) {
+        const created = await workbenchApi.createAgent(payload);
+        await onAgentsChanged();
+        navigate(`/agents/${created.agent.id}`);
+      } else {
+        const submitted = await workbenchApi.submitAgent(payload);
+        rememberOwnerToken(submitted.agent.id, submitted.owner_token);
+        await onAgentsChanged();
+        navigate(`/agents/${submitted.agent.id}`, {
+          state: { ownerToken: submitted.owner_token },
+        });
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setSaving(false);
     }
   };
-
-  const canWrite = adminUnlocked || !adminRequired;
 
   return (
     <div className="home-page">
@@ -131,22 +135,15 @@ export function HomePage({
         <section className="panel connect-panel" id="connect">
           <div className="panel-heading">
             <div>
-              <h2>Connect an Agent</h2>
-              <p className="muted small">Give us an endpoint that speaks the contract.</p>
+              <h2>Publish an Agent</h2>
+              <p className="muted small">
+                {adminUnlocked
+                  ? 'Give us an endpoint that speaks the contract. The agent workspace and results are public.'
+                  : 'Give us an endpoint that speaks the contract. Anyone can view the public workspace and results; you get a one-time owner token to manage it.'}
+              </p>
             </div>
           </div>
-          {!canWrite ? (
-            <div className="locked-panel">
-              <p className="muted">
-                Public workspaces are read-only. Unlock admin access to connect agents, import
-                suites, or manage runs and batches.
-              </p>
-              <button className="primary-button compact" onClick={onRequestUnlock}>
-                Unlock Admin
-              </button>
-            </div>
-          ) : (
-            <form className="agent-form home-connect-form" onSubmit={connectAgent}>
+          <form className="agent-form home-connect-form" onSubmit={connectAgent}>
               <div className="form-grid">
                 <label>
                   <span>Agent Name</span>
@@ -241,13 +238,13 @@ export function HomePage({
               <div className="connect-actions">
                 <span className="muted small">
                   Keys stay server-side{config?.durable ? ' and encrypted at rest' : ''}.
+                  {!adminUnlocked && ' The owner token is shown once and stored in this browser.'}
                 </span>
                 <button type="submit" className="primary-button" disabled={saving}>
-                  {saving ? 'Connecting...' : 'Connect Agent'}
+                  {saving ? 'Publishing...' : adminUnlocked ? 'Connect Agent' : 'Publish Agent'}
                 </button>
               </div>
             </form>
-          )}
         </section>
 
         <section className="panel contract-panel">

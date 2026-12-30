@@ -35,7 +35,7 @@ The Workbench is organized around agents and their own workspaces:
    - **Compare** (`/agents/<id>/compare`) ? metric/task/split deltas between that agent's runs
    - **Batch** (`/agents/<id>/batch`) ? full-suite or tier batch runs with live progress, per-task results, judge averages, cancel/delete
 
-Agents, suites, custom tasks, runs, and batches are strictly scoped per agent; importing a suite or creating a task requires the agent id, and cross-agent runs/batches are rejected. Results are public by default; set `WORKBENCH_ADMIN_KEY` to keep all reads and single runs public while requiring an admin unlock for writes/batches.
+Agents, suites, custom tasks, runs, and batches are strictly scoped per agent; importing a suite or creating a task requires the agent id, and cross-agent runs/batches are rejected. Results are public by default. Anyone can publish an agent from the home page and receives a one-time owner token (stored in the browser) to manage that agent; set `WORKBENCH_ADMIN_KEY` to also keep an admin unlock for global writes/batches.
 
 ```bash
 uv sync

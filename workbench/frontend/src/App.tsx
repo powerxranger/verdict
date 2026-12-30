@@ -7,7 +7,7 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom';
-import { hasAdminKey, setAdminKey, workbenchApi } from './api';
+import { getOwnedAgentIds, hasAdminKey, setAdminKey, workbenchApi } from './api';
 import type { AgentInfo, ConfigResponse } from './types';
 import { errorMessage } from './utils';
 import { Loader } from './components/Loader';
@@ -32,10 +32,12 @@ export default function App() {
   const [loadStep, setLoadStep] = useState(0);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [ownedAgentIds, setOwnedAgentIds] = useState<string[]>(() => getOwnedAgentIds());
 
   const refreshAgents = async () => {
     const data = await workbenchApi.listAgents();
     setAgents(data.agents);
+    setOwnedAgentIds(getOwnedAgentIds());
   };
 
   useEffect(() => {
@@ -68,6 +70,7 @@ export default function App() {
             if (!cancelled) setAdminUnlocked(false);
           }
         }
+        if (!cancelled) setOwnedAgentIds(getOwnedAgentIds());
         setLoadError('');
       } catch (err) {
         if (!cancelled) setLoadError(errorMessage(err));
@@ -185,9 +188,7 @@ export default function App() {
             element={
               <HomePage
                 config={config}
-                adminRequired={Boolean(config?.admin_required)}
                 adminUnlocked={canEdit}
-                onRequestUnlock={() => setAdminModalOpen(true)}
                 onAgentsChanged={refreshAgents}
               />
             }
@@ -200,7 +201,8 @@ export default function App() {
                 config={config}
                 agents={agents}
                 refreshAgents={refreshAgents}
-                canEdit={canEdit}
+                adminCanEdit={canEdit}
+                ownedAgentIds={ownedAgentIds}
               />
             }
           />

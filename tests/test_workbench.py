@@ -927,10 +927,11 @@ def test_agent_public_metadata_and_admin_lock(tmp_path: Path, monkeypatch) -> No
         ).status_code
         == 401
     )
-    assert (
-        client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 401
-    )
-    assert client.delete("/api/runs/whatever").status_code == 401
+    locked_suite = _recipe_suite_payload()
+    locked_suite["agent_id"] = "public-agent"
+    assert client.post("/api/suites/import", json=locked_suite).status_code == 401
+    run_id = client.get("/api/runs", params={"agent_id": "public-agent"}).json()["runs"][0]["id"]
+    assert client.delete(f"/api/runs/{run_id}").status_code == 401
     assert (
         client.post(
             "/api/batches",
@@ -944,3 +945,126 @@ def test_agent_public_metadata_and_admin_lock(tmp_path: Path, monkeypatch) -> No
         json={"id": "admin-agent", "name": "Admin Agent", "base_url": "https://admin.example.test"},
     )
     assert admin_create.status_code == 201
+
+
+def test_public_submission_owner_token_flow(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ADMIN_KEY", "admin-secret")
+    _install_fake_http_agent(monkeypatch, {"answer": "Lentil soup for everyone."})
+    client = _client(tmp_path, monkeypatch)
+
+    submitted = client.post(
+        "/api/agents/submit",
+        json={
+            "id": "submitted-agent",
+            "name": "Submitted Agent",
+            "description": "Publicly submitted.",
+            "website_url": "https://submitted.example.test",
+            "base_url": "https://submitted.example.test/eval",
+        },
+    )
+    assert submitted.status_code == 201, submitted.text
+    payload = submitted.json()
+    assert payload["owner_token_once"] is True
+    owner_token = payload["owner_token"]
+    assert owner_token.startswith("vo_")
+    agent = payload["agent"]
+    assert agent["id"] == "submitted-agent"
+    assert "owner_token_hash" not in agent
+    assert "owner_token" not in agent
+    raw = WorkbenchStorage(tmp_path).get("agent", "submitted-agent")
+    assert raw is not None
+    assert raw["owner_token_hash"] != owner_token
+    assert owner_token not in json.dumps(raw)
+
+    # Public reads work without credentials.
+    assert client.get("/api/agents/submitted-agent").status_code == 200
+    assert client.get("/api/tasks", params={"agent_id": "submitted-agent"}).status_code == 200
+
+    owner_headers = {"X-Agent-Owner-Tokens": owner_token}
+    updated = client.put(
+        "/api/agents/submitted-agent",
+        headers=owner_headers,
+        json={"description": "Updated by owner"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["agent"]["description"] == "Updated by owner"
+
+    # Missing/wrong owner token is rejected.
+    assert client.put("/api/agents/submitted-agent", json={"description": "x"}).status_code == 401
+    assert (
+        client.put(
+            "/api/agents/submitted-agent",
+            headers={"X-Agent-Owner-Tokens": "vo_wrong"},
+            json={"description": "x"},
+        ).status_code
+        == 401
+    )
+
+    # Owner can import suites, add custom tasks, and start batches for their own agent.
+    suite = _recipe_suite_payload()
+    suite["agent_id"] = "submitted-agent"
+    assert client.post("/api/suites/import", json=suite).status_code == 401
+    imported = client.post("/api/suites/import", headers=owner_headers, json=suite)
+    assert imported.status_code == 201, imported.text
+    custom = client.post(
+        "/api/tasks",
+        headers=owner_headers,
+        json={"id": "owner-task", "agent_id": "submitted-agent", "message": "Own task."},
+    )
+    assert custom.status_code == 201
+    assert (
+        client.post(
+            "/api/tasks",
+            json={"id": "owner-task-2", "agent_id": "submitted-agent", "message": "No auth."},
+        ).status_code
+        == 401
+    )
+    ran = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "submitted-agent",
+            "judge": False,
+        },
+    )
+    assert ran.status_code == 200
+    run_id = ran.json()["id"]
+    assert client.delete(f"/api/runs/{run_id}").status_code == 401
+    assert client.delete(f"/api/runs/{run_id}", headers=owner_headers).status_code == 200
+
+    # Browser sends all stored tokens as a comma-separated header; a matching one is enough.
+    multi = client.put(
+        "/api/agents/submitted-agent",
+        headers={"X-Agent-Owner-Tokens": f"vo_wrong,{owner_token}"},
+        json={"description": "Updated with multi-token header"},
+    )
+    assert multi.status_code == 200, multi.text
+    assert multi.json()["agent"]["description"] == "Updated with multi-token header"
+
+    # Owner token cannot manage another agent or import into another agent.
+    admin_agent = client.post(
+        "/api/agents",
+        headers={"X-Workbench-Key": "admin-secret"},
+        json={"id": "admin-owned", "name": "Admin Owned", "base_url": "https://admin.example.test"},
+    )
+    assert admin_agent.status_code == 201
+    assert (
+        client.put(
+            "/api/agents/admin-owned",
+            headers=owner_headers,
+            json={"description": "hijack"},
+        ).status_code
+        == 401
+    )
+    other_suite = _recipe_suite_payload()
+    other_suite["agent_id"] = "admin-owned"
+    assert (
+        client.post("/api/suites/import", headers=owner_headers, json=other_suite).status_code
+        == 401
+    )
+
+    # Owner can delete their own agent.
+    assert client.delete("/api/agents/submitted-agent").status_code == 401
+    assert client.delete("/api/agents/submitted-agent", headers=owner_headers).status_code == 200
+    assert client.get("/api/agents/submitted-agent").status_code == 404

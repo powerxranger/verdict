@@ -9,10 +9,12 @@ stay on the server; the browser only talks to this API.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import os
 import re
+import secrets
 import time
 import uuid
 from collections import defaultdict, deque
@@ -277,6 +279,10 @@ def _validate_website_url(value: str | None) -> str:
     return cleaned
 
 
+def _hash_owner_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 def _sanitize_agent(entry: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": entry.get("id"),
@@ -383,6 +389,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     max_custom_tasks = max(1, int(os.getenv("WORKBENCH_MAX_CUSTOM_TASKS", "50")))
     max_task_chars = max(200, int(os.getenv("WORKBENCH_MAX_TASK_CHARS", "4000")))
     batch_max_tasks = max(1, int(os.getenv("WORKBENCH_BATCH_MAX_TASKS", "50")))
+    submission_per_hour = max(1, int(os.getenv("WORKBENCH_SUBMISSIONS_PER_HOUR", "5")))
     batch_per_hour = max(1, int(os.getenv("WORKBENCH_BATCHES_PER_HOUR", "4")))
     batch_global_per_hour = max(1, int(os.getenv("WORKBENCH_GLOBAL_BATCHES_PER_HOUR", "12")))
     max_concurrent_batches = max(1, int(os.getenv("WORKBENCH_MAX_CONCURRENT_BATCHES", "1")))
@@ -413,6 +420,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     active_batches = 0
     batch_jobs: dict[str, dict[str, Any]] = {}
     batch_tasks: set[asyncio.Task[Any]] = set()
+    submission_ip_events: dict[str, deque[float]] = defaultdict(deque)
 
     # Mark batches left running by a previous process as interrupted.
     for stale in store.list_batches():
@@ -432,6 +440,49 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         if forwarded:
             return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
+
+    def _admin_valid(request: Request) -> bool:
+        expected = os.getenv("WORKBENCH_ADMIN_KEY", "").strip()
+        if not expected:
+            return True
+        provided = request.headers.get("x-workbench-key")
+        return bool(provided and hmac.compare_digest(provided, expected))
+
+    def _owner_valid(entry: dict[str, Any], request: Request) -> bool:
+        stored_hash = str(entry.get("owner_token_hash") or "")
+        if not stored_hash:
+            return False
+        raw = request.headers.get("x-agent-owner-tokens", "")
+        for token in (part.strip() for part in raw.split(",")):
+            if not token:
+                continue
+            if hmac.compare_digest(_hash_owner_token(token), stored_hash):
+                return True
+        return False
+
+    def _can_manage_agent(agent_id: str, request: Request) -> bool:
+        if _admin_valid(request):
+            return True
+        entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
+        return bool(entry and _owner_valid(entry, request))
+
+    def _require_manage_agent(agent_id: str, request: Request) -> None:
+        if not _can_manage_agent(agent_id, request):
+            raise HTTPException(status_code=401, detail="Admin key or owner token required.")
+
+    async def _acquire_submission_slot(request: Request) -> None:
+        ip = _client_key(request)
+        async with rate_lock:
+            now = time.monotonic()
+            _prune(submission_ip_events[ip], now)
+            if len(submission_ip_events[ip]) >= submission_per_hour:
+                retry_after = max(1, int(window_seconds - (now - submission_ip_events[ip][0])))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Submission limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            submission_ip_events[ip].append(now)
 
     async def _acquire_run_slot(request: Request) -> None:
         nonlocal active_runs
@@ -726,6 +777,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 "batches_per_hour_per_ip": batch_per_hour,
                 "max_batch_tasks": batch_max_tasks,
                 "max_concurrent_batches": max_concurrent_batches,
+                "submissions_per_hour_per_ip": submission_per_hour,
             },
         }
 
@@ -733,8 +785,8 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     async def list_suites(agent_id: str | None = None) -> dict[str, Any]:
         return {"suites": _suite_summaries(agent_id)}
 
-    @app.post("/api/suites/import", status_code=201, dependencies=[Depends(require_admin)])
-    async def import_suite(payload: dict[str, Any]) -> dict[str, Any]:
+    @app.post("/api/suites/import", status_code=201)
+    async def import_suite(payload: dict[str, Any], request: Request) -> dict[str, Any]:
         agent_id = str(payload.get("agent_id") or "").strip()
         agent = next((item for item in store.list_agents() if item["id"] == agent_id), None)
         if agent is None:
@@ -742,6 +794,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 status_code=400,
                 detail="suite.agent_id must reference an existing agent.",
             )
+        _require_manage_agent(agent_id, request)
         try:
             suite = normalize_suite(payload, max_task_chars=max_task_chars)
         except ValueError as exc:
@@ -759,10 +812,13 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "task_count": len(suite["tasks"]),
         }
 
-    @app.delete("/api/suites/{suite_id}", dependencies=[Depends(require_admin)])
-    async def delete_suite(suite_id: str) -> dict[str, Any]:
-        if suite_id == "custom" or not store.delete_suite(suite_id):
+    @app.delete("/api/suites/{suite_id}")
+    async def delete_suite(suite_id: str, request: Request) -> dict[str, Any]:
+        suite = next((item for item in store.list_suites() if item["id"] == suite_id), None)
+        if suite_id == "custom" or suite is None:
             raise HTTPException(status_code=404, detail="Imported suite not found.")
+        _require_manage_agent(str(suite.get("agent_id") or ""), request)
+        store.delete_suite(suite_id)
         return {"success": True}
 
     @app.get("/api/agents")
@@ -775,6 +831,50 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         if entry is None:
             raise HTTPException(status_code=404, detail="Agent not found.")
         return {"agent": _agent_payload(entry)}
+
+    @app.post("/api/agents/submit", status_code=201)
+    async def submit_agent(payload: AgentIn, request: Request) -> dict[str, Any]:
+        """Public agent submission: returns a one-time owner token for management."""
+        await _acquire_submission_slot(request)
+        name = payload.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Agent name is required.")
+        try:
+            base_url = validate_agent_url(payload.base_url, resolve=False)
+            website_url = _validate_website_url(payload.website_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        existing = store.list_agents()
+        if len(existing) >= 25:
+            raise HTTPException(status_code=400, detail="Agent limit reached (25).")
+        existing_ids = {entry.get("id") for entry in existing}
+        if payload.id and payload.id.strip():
+            agent_id = slugify_id(payload.id)
+            if not agent_id:
+                raise HTTPException(status_code=400, detail="Agent id has no usable characters.")
+            if agent_id in existing_ids:
+                raise HTTPException(status_code=409, detail=f"Agent id '{agent_id}' already exists.")
+        else:
+            agent_id = f"agent-{uuid.uuid4().hex[:8]}"
+        owner_token = "vo_" + secrets.token_urlsafe(32)
+        entry = {
+            "id": agent_id,
+            "name": name,
+            "description": (payload.description or "").strip(),
+            "website_url": website_url,
+            "base_url": base_url,
+            "api_key": payload.api_key.strip() if payload.api_key else None,
+            "auth_header": (payload.auth_header or "Authorization").strip() or "Authorization",
+            "auth_scheme": (payload.auth_scheme or "").strip(),
+            "stream": bool(payload.stream),
+            "owner_token_hash": _hash_owner_token(owner_token),
+        }
+        store.add_agent(entry)
+        return {
+            "agent": _agent_payload(entry),
+            "owner_token": owner_token,
+            "owner_token_once": True,
+        }
 
     @app.post("/api/agents", status_code=201, dependencies=[Depends(require_admin)])
     async def create_agent(payload: AgentIn) -> dict[str, Any]:
@@ -815,17 +915,21 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         store.add_agent(entry)
         return {"agent": _sanitize_agent(entry)}
 
-    @app.delete("/api/agents/{agent_id}", dependencies=[Depends(require_admin)])
-    async def delete_agent(agent_id: str) -> dict[str, Any]:
-        if not store.delete_agent(agent_id):
-            raise HTTPException(status_code=404, detail="Agent not found.")
-        return {"success": True}
-
-    @app.put("/api/agents/{agent_id}", dependencies=[Depends(require_admin)])
-    async def update_agent(agent_id: str, payload: AgentUpdateIn) -> dict[str, Any]:
+    @app.delete("/api/agents/{agent_id}")
+    async def delete_agent(agent_id: str, request: Request) -> dict[str, Any]:
         existing = next((item for item in store.list_agents() if item["id"] == agent_id), None)
         if existing is None:
             raise HTTPException(status_code=404, detail="Agent not found.")
+        _require_manage_agent(agent_id, request)
+        store.delete_agent(agent_id)
+        return {"success": True}
+
+    @app.put("/api/agents/{agent_id}")
+    async def update_agent(agent_id: str, payload: AgentUpdateIn, request: Request) -> dict[str, Any]:
+        existing = next((item for item in store.list_agents() if item["id"] == agent_id), None)
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Agent not found.")
+        _require_manage_agent(agent_id, request)
         updated = dict(existing)
         if payload.name is not None:
             name = payload.name.strip()
@@ -857,11 +961,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         store.add_agent(updated)
         return {"agent": _sanitize_agent(updated)}
 
-    @app.post("/api/agents/{agent_id}/test", dependencies=[Depends(require_admin)])
-    async def test_agent(agent_id: str) -> dict[str, Any]:
+    @app.post("/api/agents/{agent_id}/test")
+    async def test_agent(agent_id: str, request: Request) -> dict[str, Any]:
         entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
         if entry is None:
             raise HTTPException(status_code=404, detail="Agent not found.")
+        _require_manage_agent(agent_id, request)
         agent: HttpAgent | None = None
         try:
             agent = HttpAgent(
@@ -920,14 +1025,15 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "tasks": all_tasks,
         }
 
-    @app.post("/api/tasks", status_code=201, dependencies=[Depends(require_admin)])
-    async def create_task(payload: CustomTaskIn) -> dict[str, Any]:
+    @app.post("/api/tasks", status_code=201)
+    async def create_task(payload: CustomTaskIn, request: Request) -> dict[str, Any]:
         agent_id = (payload.agent_id or "").strip()
         if not agent_id or not any(item["id"] == agent_id for item in store.list_agents()):
             raise HTTPException(
                 status_code=400,
                 detail="agent_id must reference an existing agent.",
             )
+        _require_manage_agent(agent_id, request)
         raw_turns = payload.turns or []
         turns = [str(item).strip() for item in raw_turns if str(item).strip()]
         message = (payload.message or "").strip()
@@ -987,10 +1093,13 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         store.add_custom(entry)
         return {"task": entry}
 
-    @app.delete("/api/tasks/{task_id}", dependencies=[Depends(require_admin)])
-    async def delete_task(task_id: str) -> dict[str, Any]:
-        if not store.delete_custom(task_id):
+    @app.delete("/api/tasks/{task_id}")
+    async def delete_task(task_id: str, request: Request) -> dict[str, Any]:
+        entry = next((item for item in store.list_custom() if item.get("id") == task_id), None)
+        if entry is None:
             raise HTTPException(status_code=404, detail="Custom task not found.")
+        _require_manage_agent(str(entry.get("agent_id") or ""), request)
+        store.delete_custom(task_id)
         return {"success": True}
 
     @app.get("/api/runs")
@@ -1010,10 +1119,13 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Run not found.")
         return record
 
-    @app.delete("/api/runs/{run_id}", dependencies=[Depends(require_admin)])
-    async def delete_run(run_id: str) -> dict[str, Any]:
-        if not store.delete("run", run_id):
+    @app.delete("/api/runs/{run_id}")
+    async def delete_run(run_id: str, request: Request) -> dict[str, Any]:
+        record = store.get_run(run_id)
+        if record is None:
             raise HTTPException(status_code=404, detail="Run not found.")
+        _require_manage_agent(str(record.get("agent_id") or ""), request)
+        store.delete("run", run_id)
         return {"success": True}
 
     @app.post("/api/runs")
@@ -1097,7 +1209,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "report": report.model_dump(mode="json"),
         }
 
-    @app.post("/api/batches", status_code=202, dependencies=[Depends(require_admin)])
+    @app.post("/api/batches", status_code=202)
     async def create_batch(payload: BatchRequest, request: Request) -> dict[str, Any]:
         suite = next((item for item in store.list_suites() if item["id"] == payload.suite), None)
         if suite is None:
@@ -1110,6 +1222,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         )
         if agent_config is None:
             raise HTTPException(status_code=404, detail=f"Agent '{payload.agent_id}' not found.")
+        _require_manage_agent(payload.agent_id, request)
         owner_agent = suite.get("agent_id")
         if owner_agent != payload.agent_id:
             raise HTTPException(
@@ -1228,22 +1341,28 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Batch not found.")
         return job
 
-    @app.post("/api/batches/{batch_id}/cancel", dependencies=[Depends(require_admin)])
-    async def cancel_batch(batch_id: str) -> dict[str, Any]:
+    @app.post("/api/batches/{batch_id}/cancel")
+    async def cancel_batch(batch_id: str, request: Request) -> dict[str, Any]:
         job = batch_jobs.get(batch_id)
         if job is None:
             persisted = store.get_batch(batch_id)
             if persisted is None:
                 raise HTTPException(status_code=404, detail="Batch not found.")
+            _require_manage_agent(str(persisted.get("agent_id") or ""), request)
             return persisted
+        _require_manage_agent(str(job.get("agent_id") or ""), request)
         if job.get("status") in {"queued", "running"}:
             job["cancel_requested"] = True
             store.save_batch(job)
         return job
 
-    @app.delete("/api/batches/{batch_id}", dependencies=[Depends(require_admin)])
-    async def delete_batch(batch_id: str) -> dict[str, Any]:
+    @app.delete("/api/batches/{batch_id}")
+    async def delete_batch(batch_id: str, request: Request) -> dict[str, Any]:
         job = batch_jobs.get(batch_id)
+        persisted = job or store.get_batch(batch_id)
+        if persisted is None:
+            raise HTTPException(status_code=404, detail="Batch not found.")
+        _require_manage_agent(str(persisted.get("agent_id") or ""), request)
         if job is not None and job.get("status") in {"queued", "running"}:
             raise HTTPException(
                 status_code=409,

@@ -47,6 +47,7 @@ export interface ConfigResponse {
     batches_per_hour_per_ip: number;
     max_batch_tasks: number;
     max_concurrent_batches: number;
+    submissions_per_hour_per_ip?: number;
   };
 }
 
@@ -240,6 +241,12 @@ export interface AgentInfo {
 
 export interface AgentsResponse {
   agents: AgentInfo[];
+}
+
+export interface SubmitAgentResponse {
+  agent: AgentInfo;
+  owner_token: string;
+  owner_token_once: boolean;
 }
 
 export interface CreateAgentPayload {
