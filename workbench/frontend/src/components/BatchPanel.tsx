@@ -53,9 +53,8 @@ export function BatchPanel({
               <div className="eyebrow">Batch Run</div>
               <h3>{selectedBatch.label}</h3>
               <div className="meta-line">
-                <span>Suite <strong>{selectedBatch.suite_name}</strong></span>
-                <span>Agent <strong>{selectedBatch.agent_name}</strong></span>
-                <span>{selectedBatch.judge ? 'Judge Enabled' : 'Deterministic Only'}</span>
+                <span>{selectedBatch.suite_name}</span>
+                <span>{selectedBatch.judge ? 'Judge On' : 'Checks Only'}</span>
                 {selectedBatch.created_at && <span>{formatDate(selectedBatch.created_at)}</span>}
               </div>
             </div>
@@ -96,33 +95,25 @@ export function BatchPanel({
 
           {selectedBatch.error && <div className="error-box">{selectedBatch.error}</div>}
 
-          <div className="batch-summary-grid">
-            <div className="summary-card">
-              <span className="muted small">Passed</span>
+          <div className="inline-stats batch-stats">
+            <span>
               <strong>
-                {selectedBatch.summary.passed} / {selectedBatch.summary.completed}
-              </strong>
-              <span className="muted small">
-                {selectedBatch.summary.pass_rate != null
-                  ? `${Math.round(selectedBatch.summary.pass_rate * 100)}% pass rate`
-                  : '—'}
-              </span>
-            </div>
-            <div className="summary-card">
-              <span className="muted small">Judge Average</span>
-              <strong>{formatScore(selectedBatch.summary.judge_avg_5)}</strong>
-              <span className="muted small">Mean rubric score out of 5</span>
-            </div>
-            <div className="summary-card">
-              <span className="muted small">Total Latency</span>
-              <strong>{formatMs(selectedBatch.summary.latency_ms_total)}</strong>
-              <span className="muted small">Sum across all runs</span>
-            </div>
-            <div className="summary-card">
-              <span className="muted small">Total Cost</span>
-              <strong>{formatCost(selectedBatch.summary.cost_usd_total)}</strong>
-              <span className="muted small">Reported by agent</span>
-            </div>
+                {selectedBatch.summary.passed}/{selectedBatch.summary.completed}
+              </strong>{' '}
+              passed
+              {selectedBatch.summary.pass_rate != null
+                ? ` (${Math.round(selectedBatch.summary.pass_rate * 100)}%)`
+                : ''}
+            </span>
+            <span>
+              Judge <strong>{formatScore(selectedBatch.summary.judge_avg_5)}</strong>
+            </span>
+            <span>
+              Latency <strong>{formatMs(selectedBatch.summary.latency_ms_total)}</strong>
+            </span>
+            <span>
+              Cost <strong>{formatCost(selectedBatch.summary.cost_usd_total)}</strong>
+            </span>
           </div>
 
           <div className="batch-results">
@@ -173,11 +164,7 @@ export function BatchPanel({
         <div className="panel-heading">
           <div>
             <h3>Batch Runs</h3>
-            <p className="muted small">
-              Batches execute tasks sequentially against the selected agent, save one run per task,
-              and score each task with the suite's checks and optional judge rubric. Start a batch
-              from the <strong>Tasks</strong> tab.
-            </p>
+            <p className="muted small">Start a batch from the Tasks tab.</p>
           </div>
           <button className="secondary-button compact" onClick={() => void onRefresh()}>
             Refresh

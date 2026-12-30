@@ -78,18 +78,15 @@ export function AgentPage({
           <Link to="/" className="back-link">
             {'\u2190'} All Agents
           </Link>
-          <div className="eyebrow">Agent Workspace</div>
           <h1>{agent.name}</h1>
-          <div className="meta-line">
-            <span className="mono">{agent.id}</span>
+          <div className="agent-header-sub">
             <span className="mono">{agent.base_url}</span>
-          </div>
-          <div className="agent-header-badges">
-            <span className="badge">{agent.stream ? 'SSE Stream' : 'JSON Response'}</span>
-            {agent.has_auth && <span className="badge">Auth Configured</span>}
-            <span className="badge">{agent.suite_count ?? 0} Suites</span>
-            <span className="badge">{agent.task_count ?? 0} Tasks</span>
-            <span className="badge">{agent.run_count ?? 0} Runs</span>
+            <span>
+              {agent.stream ? 'SSE' : 'JSON'}
+              {agent.has_auth ? ' ? Auth' : ''} ? {agent.suite_count ?? 0} suite
+              {(agent.suite_count ?? 0) === 1 ? '' : 's'} ? {agent.task_count ?? 0} tasks ?{' '}
+              {agent.run_count ?? 0} runs
+            </span>
           </div>
         </div>
         <div className="agent-actions">
@@ -98,13 +95,13 @@ export function AgentPage({
             onClick={() => void testConnection()}
             disabled={testing}
           >
-            {testing ? 'Testing...' : 'Test Connection'}
+            {testing ? 'Testing...' : 'Test'}
           </button>
           <button className="secondary-button compact" onClick={() => setEditOpen(true)}>
-            Edit Agent
+            Edit
           </button>
           <button className="secondary-button compact danger" onClick={() => void deleteAgent()}>
-            Delete Agent
+            Delete
           </button>
         </div>
         {testResult && (

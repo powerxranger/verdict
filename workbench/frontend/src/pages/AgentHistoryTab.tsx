@@ -59,39 +59,17 @@ export function AgentHistoryTab({ agent }: { agent: AgentInfo }) {
       {error && <div className="error-box">{error}</div>}
       <section className="panel">
         <div className="panel-heading">
-          <div>
-            <div className="eyebrow">Run History</div>
-            <h2>{agent.name} Runs</h2>
-            <p className="muted small">Every saved evaluation run for this agent.</p>
+          <div className="panel-title-row">
+            <h2>Runs</h2>
+            <span className="muted small">
+              {runs.length} total ? {stats.passed} passed
+              {stats.passRate !== null ? ` (${stats.passRate}%)` : ''} ? Judge avg{' '}
+              {formatScore(stats.judgeAvg)}
+            </span>
           </div>
           <button className="secondary-button compact" onClick={() => void load()}>
             Refresh
           </button>
-        </div>
-
-        <div className="batch-summary-grid">
-          <div className="summary-card">
-            <span className="muted small">Total Runs</span>
-            <strong>{runs.length}</strong>
-            <span className="muted small">saved in history</span>
-          </div>
-          <div className="summary-card">
-            <span className="muted small">Passed</span>
-            <strong>{stats.passed}</strong>
-            <span className="muted small">
-              {stats.passRate !== null ? `${stats.passRate}% pass rate` : 'No runs yet'}
-            </span>
-          </div>
-          <div className="summary-card">
-            <span className="muted small">Judge Average</span>
-            <strong>{formatScore(stats.judgeAvg)}</strong>
-            <span className="muted small">Mean rubric score out of 5</span>
-          </div>
-          <div className="summary-card">
-            <span className="muted small">Latest Run</span>
-            <strong>{runs[0] ? formatDate(runs[0].created_at) : '—'}</strong>
-            <span className="muted small">{runs[0]?.task_id || 'No runs yet'}</span>
-          </div>
         </div>
 
         {loading ? (
@@ -100,7 +78,7 @@ export function AgentHistoryTab({ agent }: { agent: AgentInfo }) {
           </div>
         ) : runs.length === 0 ? (
           <div className="empty-note">
-            No runs yet for this agent. Open Run &amp; Inspect to evaluate a task.
+            No runs yet. Evaluate a task in Run & Inspect.
           </div>
         ) : (
           <div className="history-list">
