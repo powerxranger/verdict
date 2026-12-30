@@ -24,7 +24,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -254,21 +254,6 @@ def _imported_suite_entries(suite: dict[str, Any]) -> list[dict[str, Any]]:
     return entries
 
 
-def _admin_key_configured() -> bool:
-    return bool(os.getenv("WORKBENCH_ADMIN_KEY", "").strip())
-
-
-async def require_admin(
-    x_workbench_key: str | None = Header(default=None, alias="X-Workbench-Key"),
-) -> None:
-    """Require the admin key for mutations when WORKBENCH_ADMIN_KEY is configured."""
-    expected = os.getenv("WORKBENCH_ADMIN_KEY", "").strip()
-    if not expected:
-        return
-    if not x_workbench_key or not hmac.compare_digest(x_workbench_key, expected):
-        raise HTTPException(status_code=401, detail="Admin key required.")
-
-
 def _validate_website_url(value: str | None) -> str:
     cleaned = (value or "").strip()
     if not cleaned:
@@ -390,7 +375,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     max_task_chars = max(200, int(os.getenv("WORKBENCH_MAX_TASK_CHARS", "4000")))
     batch_max_tasks = max(1, int(os.getenv("WORKBENCH_BATCH_MAX_TASKS", "50")))
     submission_per_hour = max(1, int(os.getenv("WORKBENCH_SUBMISSIONS_PER_HOUR", "5")))
-    batch_per_hour = max(1, int(os.getenv("WORKBENCH_BATCHES_PER_HOUR", "4")))
+    batch_per_hour = max(1, int(os.getenv("WORKBENCH_BATCHES_PER_HOUR", "8")))
     batch_global_per_hour = max(1, int(os.getenv("WORKBENCH_GLOBAL_BATCHES_PER_HOUR", "12")))
     max_concurrent_batches = max(1, int(os.getenv("WORKBENCH_MAX_CONCURRENT_BATCHES", "1")))
     rate_window_seconds = max(60.0, float(os.getenv("WORKBENCH_RATE_WINDOW_SECONDS", "3600")))
@@ -441,16 +426,6 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
 
-    def _admin_authenticated(request: Request) -> bool:
-        expected = os.getenv("WORKBENCH_ADMIN_KEY", "").strip()
-        if not expected:
-            return False
-        provided = request.headers.get("x-workbench-key")
-        return bool(provided and hmac.compare_digest(provided, expected))
-
-    def _admin_valid(request: Request) -> bool:
-        return not os.getenv("WORKBENCH_ADMIN_KEY", "").strip() or _admin_authenticated(request)
-
     def _owner_valid(entry: dict[str, Any], request: Request) -> bool:
         stored_hash = str(entry.get("owner_token_hash") or "")
         if not stored_hash:
@@ -464,14 +439,12 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         return False
 
     def _can_manage_agent(agent_id: str, request: Request) -> bool:
-        if _admin_valid(request):
-            return True
         entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
         return bool(entry and _owner_valid(entry, request))
 
     def _require_manage_agent(agent_id: str, request: Request) -> None:
         if not _can_manage_agent(agent_id, request):
-            raise HTTPException(status_code=401, detail="Admin key or owner token required.")
+            raise HTTPException(status_code=401, detail="Agent owner token required.")
 
     async def _acquire_submission_slot(request: Request) -> None:
         ip = _client_key(request)
@@ -490,7 +463,6 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     async def _acquire_run_slot(request: Request) -> None:
         nonlocal active_runs
         ip = _client_key(request)
-        privileged = _admin_authenticated(request)
         async with rate_lock:
             now = time.monotonic()
             _prune(global_events, now)
@@ -500,23 +472,22 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                     status_code=429,
                     detail="Another live eval run is already in progress. Try again in a moment.",
                 )
-            if not privileged:
-                if len(global_events) >= global_limit:
-                    retry_after = max(1, int(window_seconds - (now - global_events[0])))
-                    raise HTTPException(
-                        status_code=429,
-                        detail=f"Demo-wide run limit reached. Try again in about {retry_after // 60 + 1} minutes.",
-                        headers={"Retry-After": str(retry_after)},
-                    )
-                if len(ip_events[ip]) >= per_ip_limit:
-                    retry_after = max(1, int(window_seconds - (now - ip_events[ip][0])))
-                    raise HTTPException(
-                        status_code=429,
-                        detail=f"Run limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
-                        headers={"Retry-After": str(retry_after)},
-                    )
-                global_events.append(now)
-                ip_events[ip].append(now)
+            if len(global_events) >= global_limit:
+                retry_after = max(1, int(window_seconds - (now - global_events[0])))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Demo-wide run limit reached. Try again in about {retry_after // 60 + 1} minutes.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            if len(ip_events[ip]) >= per_ip_limit:
+                retry_after = max(1, int(window_seconds - (now - ip_events[ip][0])))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Run limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            global_events.append(now)
+            ip_events[ip].append(now)
             active_runs += 1
 
     async def _release_run_slot() -> None:
@@ -527,7 +498,6 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     async def _acquire_batch_slot(request: Request) -> None:
         nonlocal active_batches
         ip = _client_key(request)
-        privileged = _admin_authenticated(request)
         async with rate_lock:
             now = time.monotonic()
             _prune(batch_events, now)
@@ -537,23 +507,22 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                     status_code=429,
                     detail="Another batch run is already in progress. Try again when it finishes.",
                 )
-            if not privileged:
-                if len(batch_events) >= batch_global_per_hour:
-                    retry_after = max(1, int(window_seconds - (now - batch_events[0])))
-                    raise HTTPException(
-                        status_code=429,
-                        detail=f"Demo-wide batch limit reached. Try again in about {retry_after // 60 + 1} minutes.",
-                        headers={"Retry-After": str(retry_after)},
-                    )
-                if len(batch_ip_events[ip]) >= batch_per_hour:
-                    retry_after = max(1, int(window_seconds - (now - batch_ip_events[ip][0])))
-                    raise HTTPException(
-                        status_code=429,
-                        detail=f"Batch limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
-                        headers={"Retry-After": str(retry_after)},
-                    )
-                batch_events.append(now)
-                batch_ip_events[ip].append(now)
+            if len(batch_events) >= batch_global_per_hour:
+                retry_after = max(1, int(window_seconds - (now - batch_events[0])))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Demo-wide batch limit reached. Try again in about {retry_after // 60 + 1} minutes.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            if len(batch_ip_events[ip]) >= batch_per_hour:
+                retry_after = max(1, int(window_seconds - (now - batch_ip_events[ip][0])))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Batch limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            batch_events.append(now)
+            batch_ip_events[ip].append(now)
             active_batches += 1
 
     async def _release_batch_slot() -> None:
@@ -765,10 +734,6 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "judge_available": _judge_available(),
         }
 
-    @app.get("/api/admin/verify", dependencies=[Depends(require_admin)])
-    async def verify_admin() -> dict[str, Any]:
-        return {"ok": True, "admin_required": _admin_key_configured()}
-
     @app.get("/api/agents/{agent_id}/verify-owner")
     async def verify_owner(agent_id: str, request: Request) -> dict[str, Any]:
         entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
@@ -784,7 +749,6 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "judge_available": _judge_available(),
             "storage": store.backend_name,
             "durable": store.durable,
-            "admin_required": _admin_key_configured(),
             "limits": {
                 "runs_per_hour_per_ip": per_ip_limit,
                 "runs_per_hour_global": global_limit,
@@ -891,45 +855,6 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "owner_token": owner_token,
             "owner_token_once": True,
         }
-
-    @app.post("/api/agents", status_code=201, dependencies=[Depends(require_admin)])
-    async def create_agent(payload: AgentIn) -> dict[str, Any]:
-        name = payload.name.strip()
-        if not name:
-            raise HTTPException(status_code=400, detail="Agent name is required.")
-        try:
-            base_url = validate_agent_url(payload.base_url, resolve=False)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        existing = store.list_agents()
-        if len(existing) >= 25:
-            raise HTTPException(status_code=400, detail="Agent limit reached (25).")
-        existing_ids = {entry.get("id") for entry in existing}
-        if payload.id and payload.id.strip():
-            agent_id = slugify_id(payload.id)
-            if not agent_id:
-                raise HTTPException(status_code=400, detail="Agent id has no usable characters.")
-            if agent_id in existing_ids:
-                raise HTTPException(status_code=409, detail=f"Agent id '{agent_id}' already exists.")
-        else:
-            agent_id = f"agent-{uuid.uuid4().hex[:8]}"
-        try:
-            website_url = _validate_website_url(payload.website_url)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        entry = {
-            "id": agent_id,
-            "name": name,
-            "description": (payload.description or "").strip(),
-            "website_url": website_url,
-            "base_url": base_url,
-            "api_key": payload.api_key.strip() if payload.api_key else None,
-            "auth_header": (payload.auth_header or "Authorization").strip() or "Authorization",
-            "auth_scheme": (payload.auth_scheme or "").strip(),
-            "stream": bool(payload.stream),
-        }
-        store.add_agent(entry)
-        return {"agent": _sanitize_agent(entry)}
 
     @app.delete("/api/agents/{agent_id}")
     async def delete_agent(agent_id: str, request: Request) -> dict[str, Any]:
@@ -1171,7 +1096,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         if use_judge and not _can_manage_agent(payload.agent_id, request):
             raise HTTPException(
                 status_code=401,
-                detail="Judge scoring requires the agent owner token or admin key.",
+                detail="Judge scoring requires the agent owner token.",
             )
 
         await _acquire_run_slot(request)

@@ -6,11 +6,9 @@ import { errorMessage } from '../utils';
 
 export function HomePage({
   config,
-  adminUnlocked,
   onAgentsChanged,
 }: {
   config: ConfigResponse | null;
-  adminUnlocked: boolean;
   onAgentsChanged: () => Promise<void>;
 }) {
   const navigate = useNavigate();
@@ -53,18 +51,12 @@ export function HomePage({
         auth_scheme: authScheme.trim(),
         stream: transport === 'sse',
       };
-      if (adminUnlocked) {
-        const created = await workbenchApi.createAgent(payload);
-        await onAgentsChanged();
-        navigate(`/agents/${created.agent.id}`);
-      } else {
-        const submitted = await workbenchApi.submitAgent(payload);
-        rememberOwnerToken(submitted.agent.id, submitted.owner_token);
-        await onAgentsChanged();
-        navigate(`/agents/${submitted.agent.id}`, {
-          state: { ownerToken: submitted.owner_token },
-        });
-      }
+      const submitted = await workbenchApi.submitAgent(payload);
+      rememberOwnerToken(submitted.agent.id, submitted.owner_token);
+      await onAgentsChanged();
+      navigate(`/agents/${submitted.agent.id}`, {
+        state: { ownerToken: submitted.owner_token },
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -137,9 +129,8 @@ export function HomePage({
             <div>
               <h2>Publish an Agent</h2>
               <p className="muted small">
-                {adminUnlocked
-                  ? 'Give us an endpoint that speaks the contract. The agent workspace and results are public.'
-                  : 'Give us an endpoint that speaks the contract. Anyone can view the public workspace and results; you get a one-time owner token to manage it.'}
+                Give us an endpoint that speaks the contract. Anyone can view the public workspace
+                and results; you get a one-time owner token to manage it.
               </p>
             </div>
           </div>
@@ -237,11 +228,11 @@ export function HomePage({
               {error && <div className="error-box">{error}</div>}
               <div className="connect-actions">
                 <span className="muted small">
-                  Keys stay server-side{config?.durable ? ' and encrypted at rest' : ''}.
-                  {!adminUnlocked && ' The owner token is shown once and stored in this browser.'}
+                  Keys stay server-side{config?.durable ? ' and encrypted at rest' : ''}. The owner
+                  token is shown once and stored in this browser.
                 </span>
                 <button type="submit" className="primary-button" disabled={saving}>
-                  {saving ? 'Publishing...' : adminUnlocked ? 'Connect Agent' : 'Publish Agent'}
+                  {saving ? 'Publishing...' : 'Publish Agent'}
                 </button>
               </div>
             </form>

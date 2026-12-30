@@ -160,9 +160,10 @@ Accept: text/event-stream
             <h3>Public Results, Protected Writes</h3>
             <p className="muted">
               Agent workspaces, tasks, runs, batches, and comparisons are public. Editing an agent,
-              importing suites, deleting runs, and starting batches require either the agent&apos;s
-              one-time owner token (stored hashed on the server) or the admin key. Agent API keys
-              and judge keys stay server-side and are encrypted at rest.
+              importing suites, deleting runs, starting batches, and enabling the judge require the
+              agent&apos;s one-time owner token (stored hashed on the server). There is no global
+              admin account; each agent is managed only by its owner. Agent API keys and judge keys
+              stay server-side and are encrypted at rest.
             </p>
             <h3>Transient Retries</h3>
             <p className="muted">
