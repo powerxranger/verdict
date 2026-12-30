@@ -44,7 +44,20 @@ def numeric_within(value: float, target: float, tolerance: float) -> bool:
     return abs(value - target) <= tolerance
 
 
+def _is_judge_error(metric_result: MetricResult) -> bool:
+    metadata = metric_result.metadata or {}
+    return metric_result.passed is None and (
+        "error" in metadata or (metric_result.detail or "").startswith("judge error")
+    )
+
+
 def result_passed(result: RunResult) -> bool:
-    """Return True when every scored metric on a run passed."""
+    """Return True when every scored metric passed and no judge errored.
+
+    A judge transport/parse error is not a pass: otherwise a malformed judge
+    reply would silently grant the benefit of the doubt.
+    """
+    if any(_is_judge_error(metric_result) for metric_result in result.metrics):
+        return False
     passed_metrics = [metric for metric in result.metrics if metric.passed is not None]
     return bool(passed_metrics) and all(metric.passed for metric in passed_metrics)

@@ -157,7 +157,7 @@ def summarize_result(result: RunResult) -> dict[str, Any]:
             judge_rationales = metadata["rationales"]
 
     usage = result.trace.metadata.get("usage") if result.trace.metadata else None
-    passed = det_passed and judge_passed is not False
+    passed = det_passed and judge_passed is not False and judge_error is None
     return {
         "passed": passed,
         "deterministic_passed": det_passed,
