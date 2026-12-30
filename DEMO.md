@@ -30,7 +30,7 @@
 - Talking point: *"The home page is just connect + contract. Everything else lives in the agent's public workspace."*
 
 ### 2. Public directory (`/agents`)
-- Clean list of public agents showing name, description, website link, endpoint, suites/tasks/runs, pass rate, judge average, last run.
+- Clean list of public agents showing name, description, website link, endpoint, suites/tasks/runs, pass rate, judge average, last run. Search by name/description/endpoint, sort by name, Pass Rate, Judge Avg, runs, or last run, and filter by SSE/JSON transport and API-key/open access.
 - Link to **How scoring works →** (`/methodology`).
 - Talking point: *"Anyone can compare agents on the same public leaderboard-style view."*
 
