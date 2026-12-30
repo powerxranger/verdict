@@ -11,10 +11,12 @@ export function AgentTasksTab({
   agent,
   config,
   onAgentChanged,
+  canEdit,
 }: {
   agent: AgentInfo;
   config: ConfigResponse | null;
   onAgentChanged: () => Promise<void>;
+  canEdit: boolean;
 }) {
   const navigate = useNavigate();
   const [tasks, setTasks] = useState<WorkbenchTask[]>([]);
@@ -143,6 +145,7 @@ export function AgentTasksTab({
     <div className="agent-tab-stack">
       {error && <div className="error-box">{error}</div>}
 
+      {canEdit && (
       <div className="batch-defaults">
         <span className="batch-defaults-label">Batch</span>
         <label className="checkbox-inline">
@@ -169,6 +172,7 @@ export function AgentTasksTab({
           </label>
         )}
       </div>
+      )}
 
       <SuitesPanel
         agentId={agent.id}
@@ -176,6 +180,7 @@ export function AgentTasksTab({
         suites={suites}
         onChanged={refreshAll}
         onRunBatch={startBatch}
+        canEdit={canEdit}
       />
 
       <section className="panel">
@@ -186,9 +191,11 @@ export function AgentTasksTab({
               {filteredTasks.length} of {tasks.length}
             </span>
           </div>
-          <button className="primary-button compact" onClick={() => setShowCustomForm(true)}>
-            + New Task
-          </button>
+          {canEdit && (
+            <button className="primary-button compact" onClick={() => setShowCustomForm(true)}>
+              + New Task
+            </button>
+          )}
         </div>
 
         <div className="task-library-controls">
@@ -267,7 +274,7 @@ export function AgentTasksTab({
                     <span className="meta-text">
                       {task.custom ? `custom · ${taskCategory}` : `${task.suite} · ${taskCategory}`}
                     </span>
-                    {task.custom && (
+                    {task.custom && canEdit && (
                       <button
                         className="tiny-button danger"
                         onClick={(event) => {
@@ -286,7 +293,7 @@ export function AgentTasksTab({
         )}
       </section>
 
-      {showCustomForm && (
+      {showCustomForm && canEdit && (
         <CustomTaskModal
           agentId={agent.id}
           onClose={() => setShowCustomForm(false)}

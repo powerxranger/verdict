@@ -9,15 +9,18 @@ import { AgentRunTab } from './AgentRunTab';
 import { AgentHistoryTab } from './AgentHistoryTab';
 import { AgentCompareTab } from './AgentCompareTab';
 import { AgentBatchTab } from './AgentBatchTab';
+import { AgentOverviewTab } from './AgentOverviewTab';
 
 export function AgentPage({
   config,
   agents,
   refreshAgents,
+  canEdit,
 }: {
   config: ConfigResponse | null;
   agents: AgentInfo[];
   refreshAgents: () => Promise<void>;
+  canEdit: boolean;
 }) {
   const { agentId } = useParams<{ agentId: string }>();
   const navigate = useNavigate();
@@ -90,19 +93,33 @@ export function AgentPage({
           </div>
         </div>
         <div className="agent-actions">
-          <button
-            className="secondary-button compact"
-            onClick={() => void testConnection()}
-            disabled={testing}
-          >
-            {testing ? 'Testing...' : 'Test'}
-          </button>
-          <button className="secondary-button compact" onClick={() => setEditOpen(true)}>
-            Edit
-          </button>
-          <button className="secondary-button compact danger" onClick={() => void deleteAgent()}>
-            Delete
-          </button>
+          {agent.website_url && (
+            <a
+              className="secondary-button compact"
+              href={agent.website_url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Visit Website {'\u2197'}
+            </a>
+          )}
+          {canEdit && (
+            <>
+              <button
+                className="secondary-button compact"
+                onClick={() => void testConnection()}
+                disabled={testing}
+              >
+                {testing ? 'Testing...' : 'Test'}
+              </button>
+              <button className="secondary-button compact" onClick={() => setEditOpen(true)}>
+                Edit
+              </button>
+              <button className="secondary-button compact danger" onClick={() => void deleteAgent()}>
+                Delete
+              </button>
+            </>
+          )}
         </div>
         {testResult && (
           <div className={`agent-test-result agent-header-result ${testResult.success ? 'pass' : 'fail'}`}>
@@ -113,6 +130,9 @@ export function AgentPage({
       </section>
 
       <nav className="agent-tabs" aria-label="Agent workspace tabs">
+        <NavLink to={`/agents/${agent.id}`} end className={tabClass}>
+          Overview
+        </NavLink>
         <NavLink to={`/agents/${agent.id}/tasks`} className={tabClass}>
           Tasks
         </NavLink>
@@ -131,21 +151,26 @@ export function AgentPage({
       </nav>
 
       <Routes>
-        <Route index element={<Navigate to="tasks" replace />} />
+        <Route index element={<AgentOverviewTab agent={agent} />} />
         <Route
           path="tasks"
           element={
-            <AgentTasksTab agent={agent} config={config} onAgentChanged={refreshAgents} />
+            <AgentTasksTab
+              agent={agent}
+              config={config}
+              onAgentChanged={refreshAgents}
+              canEdit={canEdit}
+            />
           }
         />
         <Route path="run" element={<AgentRunTab agent={agent} config={config} />} />
-        <Route path="history" element={<AgentHistoryTab agent={agent} />} />
+        <Route path="history" element={<AgentHistoryTab agent={agent} canEdit={canEdit} />} />
         <Route path="compare" element={<AgentCompareTab agent={agent} />} />
-        <Route path="batch" element={<AgentBatchTab agent={agent} />} />
-        <Route path="*" element={<Navigate to="tasks" replace />} />
+        <Route path="batch" element={<AgentBatchTab agent={agent} canEdit={canEdit} />} />
+        <Route path="*" element={<Navigate to={`/agents/${agent.id}`} replace />} />
       </Routes>
 
-      {editOpen && (
+      {editOpen && canEdit && (
         <AgentEditModal
           agent={agent}
           onClose={() => setEditOpen(false)}

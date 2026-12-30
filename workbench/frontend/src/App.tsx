@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { workbenchApi } from './api';
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
+import { hasAdminKey, setAdminKey, workbenchApi } from './api';
 import type { AgentInfo, ConfigResponse } from './types';
 import { errorMessage } from './utils';
 import { Loader } from './components/Loader';
+import { AdminModal } from './components/AdminModal';
 import { HomePage } from './pages/HomePage';
 import { AgentPage } from './pages/AgentPage';
+import { AgentsDirectoryPage } from './pages/AgentsDirectoryPage';
 
 const LOAD_MESSAGES = [
   'Initializing Verdict...',
@@ -21,6 +30,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [loadStep, setLoadStep] = useState(0);
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
 
   const refreshAgents = async () => {
     const data = await workbenchApi.listAgents();
@@ -35,14 +46,6 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [loading]);
 
-  const sectionKey = location.pathname.startsWith('/agents/')
-    ? location.pathname.split('/').slice(0, 3).join('/')
-    : location.pathname;
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [sectionKey]);
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -54,6 +57,17 @@ export default function App() {
         if (cancelled) return;
         setConfig(configData);
         setAgents(agentsData.agents);
+        if (!configData.admin_required) {
+          setAdminUnlocked(true);
+        } else if (hasAdminKey()) {
+          try {
+            await workbenchApi.verifyAdmin();
+            if (!cancelled) setAdminUnlocked(true);
+          } catch {
+            setAdminKey(null);
+            if (!cancelled) setAdminUnlocked(false);
+          }
+        }
         setLoadError('');
       } catch (err) {
         if (!cancelled) setLoadError(errorMessage(err));
@@ -65,6 +79,26 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  const sectionKey =
+    location.pathname === '/agents'
+      ? '/agents'
+      : location.pathname.startsWith('/agents/')
+        ? location.pathname.split('/').slice(0, 3).join('/')
+        : location.pathname;
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [sectionKey]);
+
+  const lockAdmin = () => {
+    setAdminKey(null);
+    setAdminUnlocked(!config?.admin_required);
+  };
+
+  const canEdit = adminUnlocked || !config?.admin_required;
+  const navClass = ({ isActive }: { isActive: boolean }) =>
+    isActive ? 'nav-link active' : 'nav-link';
 
   if (loading) {
     return (
@@ -83,38 +117,57 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="brand-lockup">
-          <div className="brand-mark" aria-hidden="true">
+      <header className="navbar">
+        <Link to="/" className="navbar-brand">
+          <span className="brand-mark" aria-hidden="true">
             V
-          </div>
-          <div>
-            <div className="eyebrow">Agent Evaluation Harness</div>
-            <h1>
-              <Link to="/" className="brand-link">
-                Verdict Workbench
-              </Link>
-            </h1>
-            <p className="subtitle">
-              Evaluate any agent over a simple HTTP contract.
-            </p>
-          </div>
-        </div>
-        <div className="topbar-status">
+          </span>
+          <span>Verdict</span>
+        </Link>
+        <nav className="navbar-links" aria-label="Primary navigation">
+          <NavLink to="/" end className={navClass}>
+            Home
+          </NavLink>
+          <NavLink to="/agents" end className={navClass}>
+            Agents
+          </NavLink>
+          {agents.slice(0, 6).map((agent) => (
+            <NavLink key={agent.id} to={`/agents/${agent.id}`} className={navClass}>
+              {agent.name}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="navbar-actions">
           {config && (
-            <div className="status-cluster">
-              <span
-                className={`status-badge ${config.judge_available ? 'status-ok' : 'status-neutral'}`}
-              >
-                <span className="status-dot" />
-                Judge {config.judge_available ? 'Ready' : 'Unavailable'}
-              </span>
-              <span className={`status-badge ${config.durable ? 'status-ok' : 'status-neutral'}`}>
-                <span className="status-dot" />
-                Storage {config.storage === 'postgres' ? 'Postgres' : 'SQLite'} {'\u00b7'}{' '}
-                {config.durable ? 'Durable' : 'Local'}
-              </span>
-            </div>
+            <span
+              className="nav-status"
+              title={`Judge ${config.judge_available ? 'ready' : 'unavailable'} · Storage ${config.storage}${config.durable ? ' (durable)' : ''}`}
+            >
+              <span className={`nav-status-dot ${config.judge_available ? 'ok' : ''}`} />
+              {config.storage === 'postgres' ? 'Postgres' : 'SQLite'}
+            </span>
+          )}
+          <a
+            className="nav-link nav-external"
+            href="https://github.com/powerxranger/verdict"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub {'\u2197'}
+          </a>
+          {canEdit ? (
+            <Link to="/#connect" className="primary-button compact nav-connect">
+              + Connect
+            </Link>
+          ) : (
+            <button className="primary-button compact" onClick={() => setAdminModalOpen(true)}>
+              Unlock Admin
+            </button>
+          )}
+          {config?.admin_required && adminUnlocked && (
+            <button className="secondary-button compact" onClick={lockAdmin}>
+              Lock
+            </button>
           )}
         </div>
       </header>
@@ -130,18 +183,40 @@ export default function App() {
           <Route
             path="/"
             element={
-              <HomePage config={config} agents={agents} onAgentsChanged={refreshAgents} />
+              <HomePage
+                config={config}
+                adminRequired={Boolean(config?.admin_required)}
+                adminUnlocked={canEdit}
+                onRequestUnlock={() => setAdminModalOpen(true)}
+                onAgentsChanged={refreshAgents}
+              />
             }
           />
+          <Route path="/agents" element={<AgentsDirectoryPage agents={agents} />} />
           <Route
             path="/agents/:agentId/*"
             element={
-              <AgentPage config={config} agents={agents} refreshAgents={refreshAgents} />
+              <AgentPage
+                config={config}
+                agents={agents}
+                refreshAgents={refreshAgents}
+                canEdit={canEdit}
+              />
             }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
+
+      {adminModalOpen && (
+        <AdminModal
+          onClose={() => setAdminModalOpen(false)}
+          onUnlocked={() => {
+            setAdminUnlocked(true);
+            setAdminModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

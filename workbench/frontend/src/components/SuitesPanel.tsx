@@ -14,12 +14,14 @@ export function SuitesPanel({
   suites,
   onChanged,
   onRunBatch,
+  canEdit,
 }: {
   agentId: string;
   agentName: string;
   suites: SuiteInfo[];
   onChanged: () => Promise<void>;
   onRunBatch: (suiteId: string, tier?: string) => void | Promise<void>;
+  canEdit: boolean;
 }) {
   const [jsonText, setJsonText] = useState('');
   const [fileName, setFileName] = useState('');
@@ -101,37 +103,40 @@ export function SuitesPanel({
                 </div>
                 {suite.description && <div className="suite-description">{suite.description}</div>}
               </div>
-              <div className="agent-actions">
-                {Object.entries(suite.tiers || {}).map(([tierName, ids]) => (
+              {canEdit && (
+                <div className="agent-actions">
+                  {Object.entries(suite.tiers || {}).map(([tierName, ids]) => (
+                    <button
+                      key={tierName}
+                      className="primary-button compact"
+                      onClick={() => void onRunBatch(suite.id, tierName)}
+                    >
+                      Run {tierName.charAt(0).toUpperCase() + tierName.slice(1)} (
+                      {Array.isArray(ids) ? ids.length : 0})
+                    </button>
+                  ))}
                   <button
-                    key={tierName}
-                    className="primary-button compact"
-                    onClick={() => void onRunBatch(suite.id, tierName)}
+                    className="secondary-button compact"
+                    onClick={() => void onRunBatch(suite.id)}
                   >
-                    Run {tierName.charAt(0).toUpperCase() + tierName.slice(1)} (
-                    {Array.isArray(ids) ? ids.length : 0})
+                    Run All
                   </button>
-                ))}
-                <button
-                  className="secondary-button compact"
-                  onClick={() => void onRunBatch(suite.id)}
-                >
-                  Run All
-                </button>
-                <button
-                  className="secondary-button compact danger"
-                  onClick={() => void deleteSuite(suite)}
-                >
-                  Delete
-                </button>
-              </div>
+                  <button
+                    className="secondary-button compact danger"
+                    onClick={() => void deleteSuite(suite)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {suites.length === 0 && (
-            <div className="empty-note">No suites yet. Import a suite JSON below.</div>
+            <div className="empty-note">No suites yet.</div>
           )}
         </div>
 
+        {canEdit && (
         <details className="import-suite-details">
           <summary>Import Suite JSON</summary>
           <form className="agent-form" onSubmit={importSuite}>
@@ -165,6 +170,7 @@ export function SuitesPanel({
             </div>
           </form>
         </details>
+        )}
     </section>
   );
 }

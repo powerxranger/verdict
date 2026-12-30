@@ -6,7 +6,7 @@ import { BatchPanel } from '../components/BatchPanel';
 import { Loader } from '../components/Loader';
 import { errorMessage } from '../utils';
 
-export function AgentBatchTab({ agent }: { agent: AgentInfo }) {
+export function AgentBatchTab({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const batchParam = searchParams.get('batch');
@@ -116,6 +116,7 @@ export function AgentBatchTab({ agent }: { agent: AgentInfo }) {
   return (
     <div className="agent-tab-stack">
       <BatchPanel
+        canEdit={canEdit}
         batches={batches}
         selectedBatch={selectedBatch}
         error={error}

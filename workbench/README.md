@@ -2,8 +2,10 @@
 
 A small interactive workbench on top of Verdict: connect an agent, import a suite, run tasks live, inspect results, and compare versions.
 
-- **Home (`/`):** simple connect page for any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport) with the agent contract inline and connected-agent workspace cards
-- **Per-agent workspaces (`/agents/<agent_id>/...`):** dedicated URLs and scoped tabs ? **Tasks**, **Run & Inspect**, **Runs**, **Compare**, **Batch**; agents, suites, tasks, runs, and batches are never mixed across agents
+- **Navbar + public registry:** persistent top navigation lists public agents directly; `/agents` is the public directory of all agents with pass rate, judge average, and last run
+- **Home (`/`):** simple connect page for any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport) with the agent contract inline
+- **Per-agent public workspaces (`/agents/<agent_id>/...`):** Overview (`/agents/<id>`), **Tasks**, **Run & Inspect**, **Runs**, **Compare**, **Batch**; every workspace and its results are public, and agents/suites/tasks/runs/batches are never mixed across agents
+- **Public read, admin writes:** when `WORKBENCH_ADMIN_KEY` is set, all reads and single public runs stay open while connect/edit/delete/import/batch mutations require the `X-Workbench-Key` header (unlock from the navbar)
 - **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites
 - **Tasks:** filter by suite/category, search, add and delete custom tasks
 - **Run & inspect:** run one task live through the selected agent; inspect deterministic metrics, judge rubric/rationales, trace steps, and output
@@ -15,7 +17,9 @@ A small interactive workbench on top of Verdict: connect an agent, import a suit
 
 | Route | Purpose |
 |---|---|
-| `/` | Home ? connect an agent, read the contract, open connected-agent workspaces |
+| `/` | Home ? connect an agent and read the contract |
+| `/agents` | Public directory of all agents with public pass rate / judge metrics |
+| `/agents/{agent_id}` | Public agent overview ? description, website link, stats, latest runs/batches |
 | `/agents/{agent_id}/tasks` | Agent suites, suite JSON import, task library, custom tasks (e.g. `/agents/roamly-ai/tasks`) |
 | `/agents/{agent_id}/run` | Run a task live and inspect trace, checks, and judge |
 | `/agents/{agent_id}/history` | Saved runs for the agent |
@@ -153,6 +157,9 @@ DATABASE_URL=postgresql://user:password@host/db?sslmode=require
 # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 WORKBENCH_ENCRYPTION_KEY=
 
+# Optional: require this key (X-Workbench-Key header) for all write/mutation endpoints.
+WORKBENCH_ADMIN_KEY=
+
 # Optional
 WORKBENCH_DATA_DIR=runs/workbench        # local SQLite + legacy JSON location
 VERDICT_JUDGE_MODEL=deepseek-flash
@@ -185,10 +192,11 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/health` | Service status + judge availability |
-| `GET` | `/api/config` | Limits + judge availability + storage backend |
+| `GET` | `/api/config` | Limits + judge availability + storage backend + `admin_required` |
+| `GET` | `/api/admin/verify` | Validate the admin key (`X-Workbench-Key`) |
 | `GET` | `/api/agents` | Connected agents with per-agent suite/task/run counts (secrets redacted) |
 | `GET` | `/api/agents/{id}` | Single agent details + counts |
-| `POST` | `/api/agents` | Connect a custom HTTP agent |
+| `POST` | `/api/agents` | Connect a public HTTP agent (name, endpoint, description, website URL, auth, transport) ? admin when configured |
 | `PUT` | `/api/agents/{id}` | Update an agent (name, URL, auth, stream mode, rotate/clear key) |
 | `DELETE` | `/api/agents/{id}` | Delete an agent |
 | `POST` | `/api/agents/{id}/test` | Send a ping task and report connection status |
@@ -209,7 +217,7 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `POST` | `/api/batches/{id}/cancel` | Request cancellation of a running/queued batch |
 | `DELETE` | `/api/batches/{id}` | Delete a completed/cancelled/failed batch record (task runs stay) |
 
-Agent and judge API keys stay on the server. Live runs are protected by in-memory per-IP/hour and global/hour limits plus a max-concurrency gate.
+Agent and judge API keys stay on the server. Live runs are protected by in-memory per-IP/hour and global/hour limits plus a max-concurrency gate. When `WORKBENCH_ADMIN_KEY` is set, all mutation endpoints (agents, suites, custom tasks, run deletion, batches/cancel/delete, connection tests) require the `X-Workbench-Key` header; reads and single task runs stay public.
 
 All state lives in a portable `records` table managed by SQLAlchemy:
 

@@ -839,3 +839,108 @@ def test_agent_scoping_filters_and_ownership(tmp_path: Path, monkeypatch) -> Non
     assert len(recipe_runs) == 1
     assert other_runs == []
     assert client.get("/api/agents/missing").status_code == 404
+
+
+def test_agent_public_metadata_and_admin_lock(tmp_path: Path, monkeypatch) -> None:
+    _install_fake_http_agent(monkeypatch, {"answer": "Lentil soup for everyone."})
+    client = _client(tmp_path, monkeypatch)
+    created = client.post(
+        "/api/agents",
+        json={
+            "id": "public-agent",
+            "name": "Public Agent",
+            "base_url": "https://public.example.test/eval",
+            "description": "A public demo agent.",
+            "website_url": "https://public.example.test",
+        },
+    )
+    assert created.status_code == 201, created.text
+    agent = created.json()["agent"]
+    assert agent["description"] == "A public demo agent."
+    assert agent["website_url"] == "https://public.example.test"
+
+    bad_site = client.post(
+        "/api/agents",
+        json={"id": "bad-site", "name": "Bad", "base_url": "https://x.test", "website_url": "ftp://nope"},
+    )
+    assert bad_site.status_code == 400
+
+    updated = client.put(
+        "/api/agents/public-agent",
+        json={"description": "Updated description", "website_url": "https://public.example.test/docs"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["agent"]["website_url"] == "https://public.example.test/docs"
+
+    # Populate a run and verify public directory stats.
+    suite = _recipe_suite_payload()
+    suite["agent_id"] = "public-agent"
+    assert client.post("/api/suites/import", json=suite).status_code == 201
+    ran = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "public-agent",
+            "judge": False,
+        },
+    )
+    assert ran.status_code == 200
+    listing = client.get("/api/agents").json()["agents"]
+    public = next(item for item in listing if item["id"] == "public-agent")
+    assert public["run_count"] == 1
+    assert public["passed_runs"] == 1
+    assert public["pass_rate"] == 1.0
+    assert public["judge_avg_5"] is None
+
+    # Enable the admin lock: reads and single public runs stay open; mutations require the key.
+    monkeypatch.setenv("WORKBENCH_ADMIN_KEY", "admin-secret")
+    assert client.get("/api/config").json()["admin_required"] is True
+    assert client.get("/api/admin/verify").status_code == 401
+    assert (
+        client.get("/api/admin/verify", headers={"X-Workbench-Key": "wrong"}).status_code == 401
+    )
+    assert (
+        client.get("/api/admin/verify", headers={"X-Workbench-Key": "admin-secret"}).status_code
+        == 200
+    )
+    # Public reads stay available.
+    assert client.get("/api/agents").status_code == 200
+    assert client.get("/api/tasks", params={"agent_id": "public-agent"}).status_code == 200
+    assert client.get("/api/runs", params={"agent_id": "public-agent"}).status_code == 200
+    # Public single runs stay available within rate limits.
+    public_run = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "public-agent",
+            "judge": False,
+        },
+    )
+    assert public_run.status_code == 200
+    # Mutations are locked.
+    assert (
+        client.post(
+            "/api/agents",
+            json={"id": "locked", "name": "Locked", "base_url": "https://x.test"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 401
+    )
+    assert client.delete("/api/runs/whatever").status_code == 401
+    assert (
+        client.post(
+            "/api/batches",
+            json={"suite": "recipe-eval-suite", "agent_id": "public-agent"},
+        ).status_code
+        == 401
+    )
+    admin_create = client.post(
+        "/api/agents",
+        headers={"X-Workbench-Key": "admin-secret"},
+        json={"id": "admin-agent", "name": "Admin Agent", "base_url": "https://admin.example.test"},
+    )
+    assert admin_create.status_code == 201

@@ -25,15 +25,17 @@ Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.o
 
 The Workbench is organized around agents and their own workspaces:
 
-1. **Home (`/`)** ? connect an HTTP agent (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport) with the agent contract right beside the form; connected agents appear as workspace cards
-2. **Per-agent workspace (`/agents/<agent_id>/...`)** ? each agent gets its own URL and scoped tabs:
+1. **Navbar + public registry** ? top navigation links directly to public agents; `/agents` is the public directory with pass rate and judge averages
+2. **Home (`/`)** ? connect an HTTP agent (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport, optional description/website) with the agent contract beside the form
+3. **Per-agent public workspace (`/agents/<agent_id>/...`)** ? each agent gets its own public URL with scoped tabs:
+   - **Overview** (`/agents/<id>`) ? public summary: description, website link, pass rate, judge average, latest runs/batches
    - **Tasks** (`/agents/<id>/tasks`) ? suites and task library for that agent (e.g. Roamly tasks at `/agents/roamly-ai/tasks`), suite JSON import, custom tasks, and suite batch triggers
    - **Run & Inspect** (`/agents/<id>/run`) ? pick a task, run it live against that agent, inspect trace steps, deterministic checks, judge rubric, and output
    - **Runs** (`/agents/<id>/history`) ? saved runs for that agent with inspect/delete
    - **Compare** (`/agents/<id>/compare`) ? metric/task/split deltas between that agent's runs
    - **Batch** (`/agents/<id>/batch`) ? full-suite or tier batch runs with live progress, per-task results, judge averages, cancel/delete
 
-Agents, suites, custom tasks, runs, and batches are strictly scoped per agent; importing a suite or creating a task requires the agent id, and cross-agent runs/batches are rejected.
+Agents, suites, custom tasks, runs, and batches are strictly scoped per agent; importing a suite or creating a task requires the agent id, and cross-agent runs/batches are rejected. Results are public by default; set `WORKBENCH_ADMIN_KEY` to keep all reads and single runs public while requiring an admin unlock for writes/batches.
 
 ```bash
 uv sync

@@ -17,6 +17,28 @@ import type {
 } from './types';
 
 const BASE_URL = (import.meta.env.VITE_WORKBENCH_API_URL || '').replace(/\/+$/, '');
+const ADMIN_KEY_STORAGE = 'verdict_admin_key';
+
+let adminKey = '';
+try {
+  adminKey = window.localStorage.getItem(ADMIN_KEY_STORAGE) || '';
+} catch {
+  adminKey = '';
+}
+
+export function setAdminKey(value: string | null): void {
+  adminKey = (value || '').trim();
+  try {
+    if (adminKey) window.localStorage.setItem(ADMIN_KEY_STORAGE, adminKey);
+    else window.localStorage.removeItem(ADMIN_KEY_STORAGE);
+  } catch {
+    // Ignore storage failures (private browsing, etc.).
+  }
+}
+
+export function hasAdminKey(): boolean {
+  return Boolean(adminKey);
+}
 
 export class ApiError extends Error {
   status: number;
@@ -34,6 +56,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
       headers: {
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(adminKey ? { 'X-Workbench-Key': adminKey } : {}),
         ...(init?.headers || {}),
       },
     });
@@ -61,6 +84,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const workbenchApi = {
   getConfig: () => request<ConfigResponse>('/api/config'),
+  verifyAdmin: () =>
+    request<{ ok: boolean; admin_required: boolean }>('/api/admin/verify'),
   listTasks: (agentId?: string) =>
     request<TasksResponse>(
       agentId ? `/api/tasks?agent_id=${encodeURIComponent(agentId)}` : '/api/tasks'
@@ -100,6 +125,8 @@ export const workbenchApi = {
     payload: {
       name?: string;
       base_url?: string;
+      description?: string;
+      website_url?: string;
       api_key?: string;
       clear_api_key?: boolean;
       auth_header?: string;
