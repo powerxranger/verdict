@@ -236,6 +236,10 @@ export interface AgentInfo {
   pass_rate?: number | null;
   judge_avg_5?: number | null;
   last_run_at?: string | null;
+  total_run_count?: number;
+  stats_basis?: 'latest_full_batch' | 'all_runs';
+  latest_batch_id?: string | null;
+  latest_batch_at?: string | null;
 }
 
 export interface AgentsResponse {

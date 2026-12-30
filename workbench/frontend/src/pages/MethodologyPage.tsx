@@ -147,14 +147,11 @@ Accept: text/event-stream
           <div>
             <h3>Pass Rate</h3>
             <p className="muted">
-              Passed runs divided by completed runs for the agent. It reflects every persisted run,
-              including smoke and full-suite batches.
+              Passed tasks in the agent’s latest complete full-suite batch divided by that batch’s task count. Until a full-suite batch finishes, it falls back to every persisted run. Older batches remain in the Batches history without dragging the headline down after the agent improves.
             </p>
             <h3>Judge Avg</h3>
             <p className="muted">
-              The mean <code>judge_score_5</code> across judged runs only. Runs without a judge
-              score — judge disabled, gated out, or errored — are excluded from the average rather
-              than counted as zero.
+              The mean <code>judge_score_5</code> across the latest judged full-suite batch (or all judged runs before one exists). Runs without a judge score — judge disabled, gated out, or errored — are excluded from the average rather than counted as zero.
             </p>
           </div>
           <div>
