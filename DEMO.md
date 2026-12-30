@@ -14,14 +14,15 @@
 ## The product concept
 
 - **Public by default:** every agent workspace and its eval results — tasks, runs, pass rate, judge scores, batches, comparisons — are public. `/agents` is the public registry; individual agents are linked directly in the top navbar.
-- **Admin-protected writes:** public visitors can browse everything and run single tasks within rate limits; connecting/editing/deleting agents, importing suites, deleting runs, and running batches require unlocking admin (`WORKBENCH_ADMIN_KEY`) from the navbar.
+- **Self-serve ownership:** anyone can publish an agent from the home page; publishing returns a one-time **owner token** (saved in that browser and shown once) that lets the owner edit/delete their agent, import suites, add tasks, delete runs, and run batches for that agent only.
+- **Admin-protected writes:** admin (`WORKBENCH_ADMIN_KEY`, unlockable from the navbar) can manage every agent and bypass ownership. Public reads and single task runs stay open within rate limits.
 
 ## Demo flow (10 minutes)
 
 ### 1. Home + navbar (`/`)
 - **Navbar:** `Verdict` brand, `Home`, `Agents`, dynamic direct links to each public agent (`Roamly AI`, `Recipe Agent`), GitHub, status dot, and `+ Connect` / `Unlock Admin`.
 - **Home hero:** *"Evaluate any agent. Just point us at an endpoint."* + live trace card.
-- **Connect an Agent:** Name, Response Mode, Endpoint URL; optional description, website URL, API key, auth header/scheme under *Details, authentication & options*.
+- **Publish an Agent:** Name, Response Mode, Endpoint URL; optional description, website URL, API key, auth header/scheme under *Details, authentication & options*. Submitting publicly returns a one-time owner token banner on the new agent's page.
 - **Agent Contract:** 3-step summary with collapsible request / JSON / SSE examples.
 - Talking point: *"The home page is just connect + contract. Everything else lives in the agent's public workspace."*
 
@@ -40,12 +41,13 @@
 - Open `/agents/recipe-agent` → **Visit Website ↗** or run `vegan-gluten-free-tacos` in Run & Inspect.
 - Trace steps `parse_request → select_recipe → format_answer`, deterministic checks, `recipe_quality` judge rubric; smoke batch 4/4 passed, judge avg 4.25.
 
-### 5. Admin unlock
-- Click **Unlock Admin** in navbar → enter `WORKBENCH_ADMIN_KEY` → connect a new agent or import a suite; **Lock** returns to public read-only view.
+### 5. Owner tokens + admin unlock
+- **Self-serve publish:** home page → **Publish Agent** → one-time owner token banner on the new agent's page. In that browser, Edit/Delete, suite import, custom tasks, run deletion, and batch controls are enabled **for that agent only**; the token is hashed server-side and works from other browsers if pasted/imported.
+- **Admin unlock:** click **Unlock Admin** in navbar → enter `WORKBENCH_ADMIN_KEY` → manage any agent or import suites; **Lock** drops admin access (agents you own stay manageable).
 
 ### 6. Architecture close
 - **Transport:** generic `HttpAgent` (JSON + SSE), SSRF guard, configurable auth.
 - **Scoring:** declarative checks engine + suite-configured `RubricJudge`.
-- **Workbench:** React/Vite/Router + FastAPI; public registry, per-agent public workspaces, admin-gated mutations.
+- **Workbench:** React/Vite/Router + FastAPI; public registry, per-agent public workspaces, owner-token + admin-gated mutations.
 - **Storage:** SQLAlchemy on Neon Postgres; agent API keys encrypted at rest; durable runs/batches.
 - **Portability:** same UI/navbar/registry serves Roamly (LLM, streaming, billable) and Recipe Agent (deterministic, separate repo/service) with zero Verdict code changes.

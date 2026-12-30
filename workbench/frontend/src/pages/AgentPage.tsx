@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { workbenchApi } from '../api';
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
+import { forgetOwnerToken, workbenchApi } from '../api';
 import type { AgentInfo, AgentTestResponse, ConfigResponse } from '../types';
 import { AgentEditModal } from '../components/AgentEditModal';
 import { errorMessage } from '../utils';
@@ -15,23 +24,39 @@ export function AgentPage({
   config,
   agents,
   refreshAgents,
-  canEdit,
+  adminCanEdit,
+  ownedAgentIds,
 }: {
   config: ConfigResponse | null;
   agents: AgentInfo[];
   refreshAgents: () => Promise<void>;
-  canEdit: boolean;
+  adminCanEdit: boolean;
+  ownedAgentIds: string[];
 }) {
   const { agentId } = useParams<{ agentId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const agent = agents.find((item) => item.id === agentId) || null;
+  const isOwner = Boolean(agent && ownedAgentIds.includes(agent.id));
+  const canEdit = adminCanEdit || isOwner;
   const [editOpen, setEditOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<AgentTestResponse | null>(null);
+  const [ownerTokenNotice, setOwnerTokenNotice] = useState(
+    () => (location.state as { ownerToken?: string } | null)?.ownerToken || ''
+  );
 
   useEffect(() => {
     setTestResult(null);
   }, [agentId]);
+
+  useEffect(() => {
+    const stateToken = (location.state as { ownerToken?: string } | null)?.ownerToken;
+    if (stateToken) {
+      setOwnerTokenNotice(stateToken);
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
 
   if (!agent) {
     return (
@@ -64,6 +89,7 @@ export function AgentPage({
     if (!window.confirm(`Delete agent "${agent.name}" and return to the home page?`)) return;
     try {
       await workbenchApi.deleteAgent(agent.id);
+      forgetOwnerToken(agent.id);
       await refreshAgents();
       navigate('/');
     } catch (err) {
@@ -76,6 +102,32 @@ export function AgentPage({
 
   return (
     <div className="agent-page">
+      {ownerTokenNotice && (
+        <section className="panel owner-token-banner">
+          <div className="owner-token-copy">
+            <strong>Agent published.</strong>{' '}
+            <span>
+              This one-time owner token is saved in this browser. Copy it now to manage the agent
+              from another browser or device.
+            </span>
+            <code className="owner-token-value">{ownerTokenNotice}</code>
+          </div>
+          <div className="agent-actions">
+            <button
+              className="secondary-button compact"
+              onClick={() => void navigator.clipboard?.writeText(ownerTokenNotice)}
+            >
+              Copy Token
+            </button>
+            <button
+              className="secondary-button compact"
+              onClick={() => setOwnerTokenNotice('')}
+            >
+              Dismiss
+            </button>
+          </div>
+        </section>
+      )}
       <section className="panel agent-header-panel">
         <div className="agent-header-main">
           <Link to="/" className="back-link">
