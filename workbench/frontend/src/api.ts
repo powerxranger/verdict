@@ -18,7 +18,6 @@ import type {
 } from './types';
 
 const BASE_URL = (import.meta.env.VITE_WORKBENCH_API_URL || '').replace(/\/+$/, '');
-const ADMIN_KEY_STORAGE = 'verdict_admin_key';
 const OWNER_TOKENS_STORAGE = 'verdict_owner_tokens';
 
 function readOwnerTokens(): Record<string, string> {
@@ -76,27 +75,6 @@ export function getOwnerTokensHeader(): string | null {
   return values.length ? values.join(',') : null;
 }
 
-let adminKey = '';
-try {
-  adminKey = window.localStorage.getItem(ADMIN_KEY_STORAGE) || '';
-} catch {
-  adminKey = '';
-}
-
-export function setAdminKey(value: string | null): void {
-  adminKey = (value || '').trim();
-  try {
-    if (adminKey) window.localStorage.setItem(ADMIN_KEY_STORAGE, adminKey);
-    else window.localStorage.removeItem(ADMIN_KEY_STORAGE);
-  } catch {
-    // Ignore storage failures (private browsing, etc.).
-  }
-}
-
-export function hasAdminKey(): boolean {
-  return Boolean(adminKey);
-}
-
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -113,7 +91,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
       headers: {
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(adminKey ? { 'X-Workbench-Key': adminKey } : {}),
         ...(getOwnerTokensHeader() ? { 'X-Agent-Owner-Tokens': getOwnerTokensHeader() as string } : {}),
         ...(init?.headers || {}),
       },
@@ -142,8 +119,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const workbenchApi = {
   getConfig: () => request<ConfigResponse>('/api/config'),
-  verifyAdmin: () =>
-    request<{ ok: boolean; admin_required: boolean }>('/api/admin/verify'),
   verifyOwnerToken: (agentId: string, token: string) =>
     request<{ ok: boolean; agent_id: string }>(
       `/api/agents/${encodeURIComponent(agentId)}/verify-owner`,
@@ -178,11 +153,6 @@ export const workbenchApi = {
   listAgents: () => request<AgentsResponse>('/api/agents'),
   getAgent: (agentId: string) =>
     request<{ agent: AgentInfo }>(`/api/agents/${encodeURIComponent(agentId)}`),
-  createAgent: (payload: CreateAgentPayload) =>
-    request<{ agent: AgentInfo }>('/api/agents', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
   submitAgent: (payload: CreateAgentPayload) =>
     request<SubmitAgentResponse>('/api/agents/submit', {
       method: 'POST',

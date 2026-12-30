@@ -38,7 +38,6 @@ export interface ConfigResponse {
   judge_available: boolean;
   storage: string;
   durable: boolean;
-  admin_required: boolean;
   limits: {
     runs_per_hour_per_ip: number;
     runs_per_hour_global: number;

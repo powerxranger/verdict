@@ -19,7 +19,7 @@ services:
       - key: WORKBENCH_BATCH_MAX_TASKS
         value: "50"
       - key: WORKBENCH_BATCHES_PER_HOUR
-        value: "4"
+        value: "8"
       - key: WORKBENCH_GLOBAL_BATCHES_PER_HOUR
         value: "12"
       - key: WORKBENCH_MAX_CONCURRENT_BATCHES
@@ -29,8 +29,6 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: WORKBENCH_ENCRYPTION_KEY
-        sync: false
-      - key: WORKBENCH_ADMIN_KEY
         sync: false
       - key: VERDICT_JUDGE_MODEL
         value: deepseek-flash

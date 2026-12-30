@@ -25,21 +25,18 @@ export function AgentPage({
   config,
   agents,
   refreshAgents,
-  adminCanEdit,
   ownedAgentIds,
 }: {
   config: ConfigResponse | null;
   agents: AgentInfo[];
   refreshAgents: () => Promise<void>;
-  adminCanEdit: boolean;
   ownedAgentIds: string[];
 }) {
   const { agentId } = useParams<{ agentId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const agent = agents.find((item) => item.id === agentId) || null;
-  const isOwner = Boolean(agent && ownedAgentIds.includes(agent.id));
-  const canEdit = adminCanEdit || isOwner;
+  const canEdit = Boolean(agent && ownedAgentIds.includes(agent.id));
   const [editOpen, setEditOpen] = useState(false);
   const [ownerModalOpen, setOwnerModalOpen] = useState(false);
   const [testing, setTesting] = useState(false);

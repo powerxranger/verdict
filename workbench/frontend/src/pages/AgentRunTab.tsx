@@ -343,7 +343,7 @@ export function AgentRunTab({
                   <span>
                     LLM Judge
                     {!canEdit
-                      ? ' (owner/admin)'
+                      ? ' (owner)'
                       : config && !config.judge_available
                         ? ' (no key)'
                         : judgeAvailable

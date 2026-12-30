@@ -45,7 +45,7 @@ export function OwnerTokenModal({
       className="modal-backdrop"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <form className="modal panel admin-modal" onSubmit={submit}>
+      <form className="modal panel owner-modal" onSubmit={submit}>
         <div className="modal-head">
           <div>
             <div className="eyebrow">Agent Ownership</div>

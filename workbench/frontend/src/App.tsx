@@ -7,12 +7,11 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom';
-import { getOwnedAgentIds, hasAdminKey, setAdminKey, workbenchApi } from './api';
+import { getOwnedAgentIds, workbenchApi } from './api';
 import type { AgentInfo, ConfigResponse } from './types';
 import { errorMessage } from './utils';
 import { Loader } from './components/Loader';
 import { BrandMark } from './components/BrandMark';
-import { AdminModal } from './components/AdminModal';
 import { HomePage } from './pages/HomePage';
 import { AgentPage } from './pages/AgentPage';
 import { AgentsDirectoryPage } from './pages/AgentsDirectoryPage';
@@ -32,8 +31,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [loadStep, setLoadStep] = useState(0);
-  const [adminUnlocked, setAdminUnlocked] = useState(false);
-  const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [ownedAgentIds, setOwnedAgentIds] = useState<string[]>(() => getOwnedAgentIds());
 
   const refreshAgents = async () => {
@@ -61,18 +58,7 @@ export default function App() {
         if (cancelled) return;
         setConfig(configData);
         setAgents(agentsData.agents);
-        if (!configData.admin_required) {
-          setAdminUnlocked(true);
-        } else if (hasAdminKey()) {
-          try {
-            await workbenchApi.verifyAdmin();
-            if (!cancelled) setAdminUnlocked(true);
-          } catch {
-            setAdminKey(null);
-            if (!cancelled) setAdminUnlocked(false);
-          }
-        }
-        if (!cancelled) setOwnedAgentIds(getOwnedAgentIds());
+        setOwnedAgentIds(getOwnedAgentIds());
         setLoadError('');
       } catch (err) {
         if (!cancelled) setLoadError(errorMessage(err));
@@ -96,12 +82,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [sectionKey]);
 
-  const lockAdmin = () => {
-    setAdminKey(null);
-    setAdminUnlocked(!config?.admin_required);
-  };
-
-  const canEdit = adminUnlocked || !config?.admin_required;
   const navClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'nav-link active' : 'nav-link';
 
@@ -147,7 +127,7 @@ export default function App() {
           {config && (
             <span
               className="nav-status"
-              title={`Judge ${config.judge_available ? 'ready' : 'unavailable'} · Storage ${config.storage}${config.durable ? ' (durable)' : ''}`}
+              title={`Judge ${config.judge_available ? 'ready' : 'unavailable'} \u00b7 Storage ${config.storage}${config.durable ? ' (durable)' : ''}`}
             >
               <span className={`nav-status-dot ${config.judge_available ? 'ok' : ''}`} />
               {config.storage === 'postgres' ? 'Postgres' : 'SQLite'}
@@ -161,20 +141,9 @@ export default function App() {
           >
             GitHub {'\u2197'}
           </a>
-          {canEdit ? (
-            <Link to="/#connect" className="primary-button compact nav-connect">
-              + Connect
-            </Link>
-          ) : (
-            <button className="primary-button compact" onClick={() => setAdminModalOpen(true)}>
-              Unlock Admin
-            </button>
-          )}
-          {config?.admin_required && adminUnlocked && (
-            <button className="secondary-button compact" onClick={lockAdmin}>
-              Lock
-            </button>
-          )}
+          <Link to="/#connect" className="primary-button compact nav-connect">
+            Publish Agent
+          </Link>
         </div>
       </header>
 
@@ -188,13 +157,7 @@ export default function App() {
         <Routes>
           <Route
             path="/"
-            element={
-              <HomePage
-                config={config}
-                adminUnlocked={canEdit}
-                onAgentsChanged={refreshAgents}
-              />
-            }
+            element={<HomePage config={config} onAgentsChanged={refreshAgents} />}
           />
           <Route path="/agents" element={<AgentsDirectoryPage agents={agents} />} />
           <Route path="/methodology" element={<MethodologyPage />} />
@@ -205,7 +168,6 @@ export default function App() {
                 config={config}
                 agents={agents}
                 refreshAgents={refreshAgents}
-                adminCanEdit={canEdit}
                 ownedAgentIds={ownedAgentIds}
               />
             }
@@ -213,16 +175,6 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
-
-      {adminModalOpen && (
-        <AdminModal
-          onClose={() => setAdminModalOpen(false)}
-          onUnlocked={() => {
-            setAdminUnlocked(true);
-            setAdminModalOpen(false);
-          }}
-        />
-      )}
     </div>
   );
 }
