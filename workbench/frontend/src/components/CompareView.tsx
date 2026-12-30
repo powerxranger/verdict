@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { CompareResponse, RunListItem } from '../types';
 import { formatDate, formatPercent, formatScore, isJudgeMetric, prettyLabel } from '../format';
@@ -6,19 +7,37 @@ import { formatDate, formatPercent, formatScore, isJudgeMetric, prettyLabel } fr
 interface CompareViewProps {
   runs: RunListItem[];
   onInspect: (runId: string) => void;
+  runHref?: string;
 }
 
-export function CompareView({ runs, onInspect }: CompareViewProps) {
-  const [baselineId, setBaselineId] = useState('');
-  const [candidateId, setCandidateId] = useState('');
+export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const baselineParam = searchParams.get('baseline') || '';
+  const candidateParam = searchParams.get('candidate') || '';
+  const validIds = useMemo(() => new Set(runs.map((run) => run.id)), [runs]);
+  const [baselineId, setBaselineId] = useState(() =>
+    validIds.has(baselineParam) ? baselineParam : ''
+  );
+  const [candidateId, setCandidateId] = useState(() =>
+    validIds.has(candidateParam) ? candidateParam : ''
+  );
   const [result, setResult] = useState<CompareResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const autoCompared = useRef(false);
 
   useEffect(() => {
     if (runs.length === 0) return;
-    setCandidateId((current) => current || runs[0]?.id || '');
-    setBaselineId((current) => current || runs[1]?.id || runs[0]?.id || '');
+    const ids = new Set(runs.map((run) => run.id));
+    let nextCandidate = candidateId;
+    if (!nextCandidate || !ids.has(nextCandidate)) nextCandidate = runs[0]?.id || '';
+    let nextBaseline = baselineId;
+    if (!nextBaseline || !ids.has(nextBaseline) || nextBaseline === nextCandidate) {
+      nextBaseline = runs.find((run) => run.id !== nextCandidate)?.id || runs[0]?.id || '';
+    }
+    if (nextCandidate !== candidateId) setCandidateId(nextCandidate);
+    if (nextBaseline !== baselineId) setBaselineId(nextBaseline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runs]);
 
   const canCompare = Boolean(baselineId && candidateId && baselineId !== candidateId);
@@ -35,8 +54,32 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
     });
   }, [report]);
 
+  const syncUrl = (nextBaseline: string, nextCandidate: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextBaseline) next.set('baseline', nextBaseline);
+    else next.delete('baseline');
+    if (nextCandidate) next.set('candidate', nextCandidate);
+    else next.delete('candidate');
+    setSearchParams(next, { replace: true });
+  };
+
+  const changeBaseline = (value: string) => {
+    setBaselineId(value);
+    setResult(null);
+    setError('');
+    syncUrl(value, candidateId);
+  };
+
+  const changeCandidate = (value: string) => {
+    setCandidateId(value);
+    setResult(null);
+    setError('');
+    syncUrl(baselineId, value);
+  };
+
   const handleCompare = async () => {
     if (!canCompare) return;
+    syncUrl(baselineId, candidateId);
     setLoading(true);
     setError('');
     try {
@@ -49,11 +92,25 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
     }
   };
 
+  useEffect(() => {
+    if (autoCompared.current) return;
+    if (!baselineParam || !candidateParam || baselineParam === candidateParam) return;
+    if (!validIds.has(baselineParam) || !validIds.has(candidateParam)) return;
+    autoCompared.current = true;
+    void handleCompare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baselineParam, candidateParam, runs]);
+
   if (runs.length < 2) {
     return (
       <div className="panel empty-panel">
         <h3>Compare Runs</h3>
         <p className="muted">Run a task at least twice to compare iterations.</p>
+        {runHref && (
+          <Link className="primary-button compact" to={runHref}>
+            Run a Task
+          </Link>
+        )}
       </div>
     );
   }
@@ -66,7 +123,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
         <div className="compare-controls">
           <label>
             <span>Baseline</span>
-            <select value={baselineId} onChange={(event) => setBaselineId(event.target.value)}>
+            <select value={baselineId} onChange={(event) => changeBaseline(event.target.value)}>
               {runs.map((run) => (
                 <option key={run.id} value={run.id}>
                   {run.label} · {run.task_id} · {formatDate(run.created_at)}
@@ -76,7 +133,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
           </label>
           <label>
             <span>Candidate</span>
-            <select value={candidateId} onChange={(event) => setCandidateId(event.target.value)}>
+            <select value={candidateId} onChange={(event) => changeCandidate(event.target.value)}>
               {runs.map((run) => (
                 <option key={run.id} value={run.id}>
                   {run.label} · {run.task_id} · {formatDate(run.created_at)}

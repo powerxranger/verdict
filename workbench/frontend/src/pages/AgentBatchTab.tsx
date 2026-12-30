@@ -34,6 +34,12 @@ export function AgentBatchTab({ agent, canEdit }: { agent: AgentInfo; canEdit: b
         const wantedId = batchParam || data.batches[0]?.id;
         if (wantedId) {
           const job = await workbenchApi.getBatch(wantedId);
+          if (job.agent_id && job.agent_id !== agent.id) {
+            navigate(`/agents/${job.agent_id}/batch?batch=${encodeURIComponent(job.id)}`, {
+              replace: true,
+            });
+            return;
+          }
           if (!cancelled) setSelectedBatch(job);
         } else {
           setSelectedBatch(null);
@@ -47,7 +53,7 @@ export function AgentBatchTab({ agent, canEdit }: { agent: AgentInfo; canEdit: b
     return () => {
       cancelled = true;
     };
-  }, [agent.id, batchParam]);
+  }, [agent.id, batchParam, navigate]);
 
   useEffect(() => {
     if (!selectedBatch) return;

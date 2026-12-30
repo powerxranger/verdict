@@ -177,7 +177,7 @@ export function RunDetail({ run }: { run: RunRecord }) {
     <div className="run-detail">
       <div className="run-detail-header">
         <div>
-          <div className="eyebrow">Latest Result</div>
+          <div className="eyebrow">Run Result</div>
           <h2>{run.label}</h2>
           <div className="meta-line">
             <span>

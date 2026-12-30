@@ -13,7 +13,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
 </p>
 
-Verdict contains no agent-specific adapters, suites, or rubrics in the codebase. Agents are connected through the Workbench (or CLI) over a generic JSON / SSE HTTP contract, and suites — tasks, declarative checks, tiers, judge rubric — are imported as JSON through the UI. The live demo connects Roamly AI through that flow; its eval endpoint and suite file live in the [Roamly repo](https://github.com/powerxranger/roamly-ai/tree/main/eval). Three deterministic reference agents ? [Recipe Agent](https://github.com/powerxranger/recipe-agent), [Support Agent](https://github.com/powerxranger/support-agent), and [Study Agent](https://github.com/powerxranger/study-agent) ? prove portability through the same UI contract. See [DEMO.md](DEMO.md) for the interview walkthrough.
+Verdict contains no agent-specific adapters, suites, or rubrics in the codebase. Agents are connected through the Workbench (or CLI) over a generic JSON / SSE HTTP contract, and suites — tasks, declarative checks, tiers, judge rubric — are imported as JSON through the UI. The live demo connects Roamly AI through that flow; its eval endpoint and suite file live in the [Roamly repo](https://github.com/powerxranger/roamly-ai/tree/main/eval). Three deterministic reference agents — [Recipe Agent](https://github.com/powerxranger/recipe-agent), [Support Agent](https://github.com/powerxranger/support-agent), and [Study Agent](https://github.com/powerxranger/study-agent) — prove portability through the same UI contract. See [DEMO.md](DEMO.md) for the interview walkthrough.
 
 ## Features
 
@@ -27,19 +27,19 @@ Verdict contains no agent-specific adapters, suites, or rubrics in the codebase.
 
 ## Workbench
 
-Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.onrender.com)
+Live: [verdict-workbench.vercel.app](https://verdict-workbench.vercel.app) · [Methodology](https://verdict-workbench.vercel.app/methodology) · [Public Agents](https://verdict-workbench.vercel.app/agents) (API: [verdict-workbench-api.onrender.com](https://verdict-workbench-api.onrender.com))
 
 The Workbench is organized around agents and their own workspaces:
 
-1. **Navbar + public registry** ? top navigation links directly to public agents; `/agents` is the public directory with pass rate and judge averages plus search, sort, and transport/access filters, and `/methodology` explains the contract, checks, judge, batches, and metrics
-2. **Home (`/`)** ? connect an HTTP agent (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport, optional description/website) with the agent contract beside the form
-3. **Per-agent public workspace (`/agents/<agent_id>/...`)** ? each agent gets its own public URL with scoped tabs:
-   - **Overview** (`/agents/<id>`) ? public summary: description, website link, pass rate, judge average, latest runs/batches
-   - **Tasks** (`/agents/<id>/tasks`) ? suites and task library for that agent (e.g. Roamly tasks at `/agents/roamly-ai/tasks`), suite JSON import, custom tasks, and suite batch triggers
-   - **Run & Inspect** (`/agents/<id>/run`) ? pick a task, run it live against that agent, inspect trace steps, deterministic checks, judge rubric, and output; judge scoring is enabled for the agent owner, while public visitors get judge-free runs
-   - **Runs** (`/agents/<id>/history`) ? saved runs for that agent with inspect/delete
-   - **Compare** (`/agents/<id>/compare`) ? metric/task/split deltas between that agent's runs
-   - **Batch** (`/agents/<id>/batch`) ? full-suite or tier batch runs with live progress, per-task results, judge averages, cancel/delete
+1. **Navbar + public registry** — top navigation links directly to public agents; `/agents` is the public directory with pass rate and judge averages plus search, sort, and transport/access filters, and `/methodology` explains the contract, checks, judge, batches, and metrics
+2. **Home (`/`)** — connect an HTTP agent (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport, optional description/website) with the agent contract beside the form
+3. **Per-agent public workspace (`/agents/<agent_id>/...`)** — each agent gets its own public URL with scoped tabs:
+   - **Overview** (`/agents/<id>`) — public summary: description, website link, pass rate, judge average, latest runs/batches
+   - **Tasks** (`/agents/<id>/tasks`) — suites and task library for that agent (e.g. Roamly tasks at `/agents/roamly-ai/tasks`), suite JSON import, custom tasks, and suite batch triggers
+   - **Run & Inspect** (`/agents/<id>/run`) — pick a task, run it live against that agent, inspect trace steps, deterministic checks, judge rubric, and output; judge scoring is enabled for the agent owner, while public visitors get judge-free runs
+   - **Runs** (`/agents/<id>/history`) — saved runs for that agent with inspect/delete
+   - **Compare** (`/agents/<id>/compare`) — metric/task/split deltas between that agent's runs
+   - **Batch** (`/agents/<id>/batch`) — full-suite or tier batch runs with live progress, per-task results, judge averages, cancel/delete
 
 Agents, suites, custom tasks, runs, and batches are strictly scoped per agent; importing a suite or creating a task requires the agent id, and cross-agent runs/batches are rejected. Results are public by default. Anyone can publish an agent from the home page and receives a one-time owner token (stored in the browser; re-enter it on any device via **Owner Token** on the agent page) to manage that agent. There is no global admin account: every agent is managed only by its owner. See `/methodology` for how checks, the rubric judge, and registry metrics work.
 

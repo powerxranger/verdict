@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { rememberOwnerToken, workbenchApi } from '../api';
 import type { ConfigResponse } from '../types';
 import { errorMessage } from '../utils';
@@ -29,7 +29,7 @@ export function HomePage({
     if (location.hash === '#connect') {
       document.getElementById('connect')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [location.hash]);
+  }, [location.hash, location.key]);
 
   const connectAgent = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -295,15 +295,22 @@ data: {"event":"complete","result":{"output":{...}}}`}</pre>
             </div>
           </details>
           <div className="contract-foot">
-            <span className="muted small">Only `output` is required.</span>
-            <a
-              className="link-button"
-              href="https://github.com/powerxranger/verdict/blob/main/workbench/README.md"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Full Contract
-            </a>
+            <span className="muted small">
+              Only <code>output</code> is required.
+            </span>
+            <div className="contract-links">
+              <Link className="link-button" to="/methodology">
+                How Scoring Works {'\u2192'}
+              </Link>
+              <a
+                className="link-button"
+                href="https://github.com/powerxranger/verdict/blob/main/workbench/README.md#custom-http-agent-contract"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Full Contract {'\u2197'}
+              </a>
+            </div>
           </div>
         </section>
       </div>

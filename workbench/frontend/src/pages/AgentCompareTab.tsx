@@ -44,6 +44,7 @@ export function AgentCompareTab({ agent }: { agent: AgentInfo }) {
       {error && <div className="error-box">{error}</div>}
       <CompareView
         runs={runs}
+        runHref={`/agents/${agent.id}/run`}
         onInspect={(runId) => navigate(`/agents/${agent.id}/run?run=${encodeURIComponent(runId)}`)}
       />
     </div>

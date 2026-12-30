@@ -252,7 +252,10 @@ export function AgentTasksTab({
                   role="button"
                   tabIndex={0}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') openTask(task);
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openTask(task);
+                    }
                   }}
                 >
                   <div className="task-item-top">
