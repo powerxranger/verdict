@@ -537,27 +537,81 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             if not agent_id or item.get("agent_id") == agent_id
         ]
 
+    def _latest_full_batch_stats(
+        agent_id: str, suites: list[dict[str, Any]]
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Latest completed full-suite batch and latest judged full-suite batch."""
+        suite_sizes = {
+            str(item.get("id")): len(item.get("tasks") or [])
+            for item in suites
+            if item.get("id")
+        }
+        if not suite_sizes:
+            return None, None
+        full: list[dict[str, Any]] = []
+        for batch in store.list_batches():
+            if str(batch.get("agent_id") or "") != agent_id:
+                continue
+            if batch.get("status") != "completed":
+                continue
+            expected = suite_sizes.get(str(batch.get("suite") or ""))
+            results = [item for item in (batch.get("results") or []) if isinstance(item, dict)]
+            if not expected or len(results) != expected:
+                continue
+            full.append(batch)
+        if not full:
+            return None, None
+        full.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+        judged = next((batch for batch in full if batch.get("judge")), None)
+        return full[0], judged
+
     def _agent_payload(entry: dict[str, Any]) -> dict[str, Any]:
         agent_id = str(entry.get("id"))
         suites = [item for item in store.list_suites() if item.get("agent_id") == agent_id]
         custom = [item for item in store.list_custom() if item.get("agent_id") == agent_id]
         runs = [item for item in store.list_runs() if item.get("agent_id") == agent_id]
-        passed_runs = sum(1 for item in runs if (item.get("summary") or {}).get("passed"))
-        judge_scores = [
+        all_passed = sum(1 for item in runs if (item.get("summary") or {}).get("passed"))
+        all_judge_scores = [
             float((item.get("summary") or {})["judge_score_5"])
             for item in runs
             if isinstance((item.get("summary") or {}).get("judge_score_5"), (int, float))
         ]
+        headline_batch, judged_batch = _latest_full_batch_stats(agent_id, suites)
+        stats_basis = "all_runs"
+        run_count = len(runs)
+        passed_runs = all_passed
+        judge_scores = all_judge_scores
+        if headline_batch is not None:
+            # Headline numbers describe the latest complete run of the agent's
+            # current suite; older batches stay in history but do not drag the
+            # public score down after the agent improves.
+            results = [
+                item for item in (headline_batch.get("results") or []) if isinstance(item, dict)
+            ]
+            run_count = len(results)
+            passed_runs = sum(1 for item in results if item.get("passed"))
+            stats_basis = "latest_full_batch"
+            if judged_batch is not None:
+                judge_scores = [
+                    float(item["judge_score_5"])
+                    for item in (judged_batch.get("results") or [])
+                    if isinstance(item, dict)
+                    and isinstance(item.get("judge_score_5"), (int, float))
+                ]
         payload = _sanitize_agent(entry)
         payload.update(
             {
                 "suite_count": len(suites),
                 "task_count": sum(len(item.get("tasks") or []) for item in suites) + len(custom),
-                "run_count": len(runs),
+                "run_count": run_count,
                 "passed_runs": passed_runs,
-                "pass_rate": (passed_runs / len(runs)) if runs else None,
+                "pass_rate": (passed_runs / run_count) if run_count else None,
                 "judge_avg_5": (sum(judge_scores) / len(judge_scores)) if judge_scores else None,
                 "last_run_at": runs[0].get("created_at") if runs else None,
+                "total_run_count": len(runs),
+                "stats_basis": stats_basis,
+                "latest_batch_id": headline_batch.get("id") if headline_batch else None,
+                "latest_batch_at": headline_batch.get("created_at") if headline_batch else None,
             }
         )
         return payload

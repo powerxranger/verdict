@@ -242,8 +242,8 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
                       <strong>{agent.task_count ?? 0}</strong>
                     </div>
                     <div>
-                      <span>Runs</span>
-                      <strong>{agent.run_count ?? 0}</strong>
+                      <span>Total Runs</span>
+                      <strong>{agent.total_run_count ?? agent.run_count ?? 0}</strong>
                     </div>
                     <div className="stat-highlight">
                       <span>Pass Rate</span>

@@ -178,7 +178,7 @@ export function AgentPage({
                   {agent.stream ? 'SSE' : 'JSON'}
                   {agent.has_auth ? ' \u00b7 Auth' : ''} {'\u00b7'} {agent.suite_count ?? 0} suite
                   {(agent.suite_count ?? 0) === 1 ? '' : 's'} {'\u00b7'} {agent.task_count ?? 0}{' '}
-                  tasks {'\u00b7'} {agent.run_count ?? 0} runs
+                  tasks {'\u00b7'} {agent.total_run_count ?? agent.run_count ?? 0} runs
                 </span>
               </div>
             </div>

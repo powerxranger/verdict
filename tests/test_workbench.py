@@ -1222,3 +1222,90 @@ def test_owner_token_is_rate_limited_and_batches_stay_concurrency_safe(
         second = client.post("/api/batches", headers=auth, json=batch_payload)
         assert second.status_code == 429
         assert "Batch limit reached" in second.json()["detail"]
+
+def test_public_stats_follow_latest_full_suite_batch(tmp_path: Path, monkeypatch) -> None:
+    with _client(tmp_path, monkeypatch) as client:
+        _create_agent(client)
+        assert (
+            client.post("/api/suites/import", json=_recipe_suite_payload()).status_code == 201
+        )
+
+        # A single failed run before any batch: fall back to all runs.
+        _install_fake_http_agent(monkeypatch, lambda task: {"answer": "plain"})
+        ran = client.post(
+            "/api/runs",
+            json={
+                "task_id": "recipe-1",
+                "suite": "recipe-eval-suite",
+                "agent_id": "recipe-agent",
+                "judge": False,
+            },
+        )
+        assert ran.status_code == 200, ran.text
+        stats = client.get("/api/agents/recipe-agent").json()["agent"]
+        assert stats["stats_basis"] == "all_runs"
+        assert stats["run_count"] == 1
+        assert stats["passed_runs"] == 0
+        assert stats["pass_rate"] == 0.0
+        assert stats["total_run_count"] == 1
+        assert stats["latest_batch_id"] is None
+
+        # A full-suite batch becomes the headline and ignores the old failed run.
+        _install_fake_http_agent(
+            monkeypatch, lambda task: {"answer": f"lentil bowl for {task.id}"}
+        )
+        started = client.post(
+            "/api/batches",
+            json={"suite": "recipe-eval-suite", "agent_id": "recipe-agent"},
+        )
+        assert started.status_code == 202, started.text
+        full = _wait_for_batch(client, started.json()["id"])
+        assert full["status"] == "completed"
+        assert full["passed"] == 2
+        stats = client.get("/api/agents/recipe-agent").json()["agent"]
+        assert stats["stats_basis"] == "latest_full_batch"
+        assert stats["run_count"] == 2
+        assert stats["passed_runs"] == 2
+        assert stats["pass_rate"] == 1.0
+        assert stats["total_run_count"] == 3
+        assert stats["latest_batch_id"] == full["id"]
+
+        # A smoke tier (partial) batch does not replace the full-suite headline.
+        time.sleep(0.1)
+        smoke = client.post(
+            "/api/batches",
+            json={
+                "suite": "recipe-eval-suite",
+                "agent_id": "recipe-agent",
+                "tier": "smoke",
+            },
+        )
+        assert smoke.status_code == 202, smoke.text
+        smoke_job = _wait_for_batch(client, smoke.json()["id"])
+        assert smoke_job["passed"] == 1
+        stats = client.get("/api/agents/recipe-agent").json()["agent"]
+        assert stats["stats_basis"] == "latest_full_batch"
+        assert stats["latest_batch_id"] == full["id"]
+        assert stats["run_count"] == 2
+        assert stats["passed_runs"] == 2
+        assert stats["total_run_count"] == 4
+
+        # A newer full-suite batch is the new headline even when it scores lower.
+        time.sleep(0.1)
+        _install_fake_http_agent(
+            monkeypatch,
+            lambda task: {"answer": "lentil" if task.id == "recipe-1" else "plain"},
+        )
+        started_second = client.post(
+            "/api/batches",
+            json={"suite": "recipe-eval-suite", "agent_id": "recipe-agent"},
+        )
+        assert started_second.status_code == 202, started_second.text
+        second = _wait_for_batch(client, started_second.json()["id"])
+        assert second["passed"] == 1
+        stats = client.get("/api/agents/recipe-agent").json()["agent"]
+        assert stats["run_count"] == 2
+        assert stats["passed_runs"] == 1
+        assert stats["pass_rate"] == 0.5
+        assert stats["total_run_count"] == 6
+        assert stats["latest_batch_id"] == second["id"]

@@ -76,7 +76,9 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
                 <strong className="score-big">{passPct != null ? `${passPct}%` : '—'}</strong>
                 <span className="score-sub">
                   {agent.run_count != null
-                    ? `${agent.passed_runs ?? 0} of ${agent.run_count} runs passed`
+                    ? agent.stats_basis === 'latest_full_batch'
+                      ? `${agent.passed_runs ?? 0} of ${agent.run_count} tasks passed ? latest batch`
+                      : `${agent.passed_runs ?? 0} of ${agent.run_count} runs passed`
                     : 'No runs yet'}
                 </span>
               </div>
@@ -96,7 +98,11 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
                   {judgeValue ?? '—'}
                 </strong>
                 {judgeValue && <span className="score-scale">/ 5</span>}
-                <span className="score-sub">across judged runs</span>
+                <span className="score-sub">
+                  {agent.stats_basis === 'latest_full_batch'
+                    ? 'latest judged batch average'
+                    : 'across judged runs'}
+                </span>
               </div>
               <div className="score-meter" aria-hidden="true">
                 <span
@@ -118,8 +124,8 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
               <strong>{agent.task_count ?? 0}</strong>
             </div>
             <div>
-              <span>Runs</span>
-              <strong>{agent.run_count ?? 0}</strong>
+              <span>Total Runs</span>
+              <strong>{agent.total_run_count ?? agent.run_count ?? 0}</strong>
             </div>
             <div>
               <span>Last Run</span>
