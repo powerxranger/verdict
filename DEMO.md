@@ -24,10 +24,11 @@
 
 ### 1. Home + navbar (`/`)
 - **Navbar:** `Verdict` ink-seal brand, `Home`, an `Agents ▾` menu, `Methodology`, and **Publish Agent**. The Agents menu holds **All Agents** plus every public agent with its pass rate (`Roamly AI · 61% pass`, `Recipe Agent · 100% pass`) — new agents appear there automatically. No GitHub link in the UI — it stays product-focused.
-- **Home hero:** *"Evaluate any agent. Just point us at an endpoint."* + live trace card.
-- **Publish an Agent:** Name, Response Mode, Endpoint URL; optional description, website URL, API key, auth header/scheme under *Details, authentication & options*. Submitting returns a one-time owner token banner on the new agent's page.
-- **Agent Contract:** 3-step summary with collapsible request / JSON / SSE examples, plus **Contract & Scoring →** linking to `/methodology`.
-- Talking point: *"The home page is just publish + contract. Everything else lives in the agent's public workspace."*
+- **Centered hero:** *"Evaluate any agent."* + one-line subtitle — no meta strip, no competing docs.
+- **Connect an agent (centered card):** Agent Name, Response Mode, Endpoint URL; optional description, website URL, agent ID, API key, auth header/scheme under *Details, authentication & options*. Submitting creates a public workspace and shows the one-time owner token banner.
+- **Example run:** compact generic trace card below the form (`live_eval.trace`: SSE steps → deterministic checks → rubric judge).
+- **3-step strip:** Connect endpoint → Import suite JSON → Run, judge & compare, with **How it works →** (`/methodology`) and **Browse public agents →** (`/agents`).
+- Talking point: *"The home page is one thing: connect an agent. Contract details and scoring live in Methodology; the public registry shows real results."*
 
 ### 2. Public directory (`/agents`)
 - Two public agents:
