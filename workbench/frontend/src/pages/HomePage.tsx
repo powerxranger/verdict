@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { rememberOwnerToken, workbenchApi } from '../api';
 import type { AgentInfo, ConfigResponse } from '../types';
 import { AgentMonogram } from '../components/AgentMonogram';
+import { CompareIcon, ConnectIcon, SuiteIcon } from '../components/Icons';
 import { errorMessage } from '../utils';
 
 export function HomePage({
@@ -263,21 +264,27 @@ export function HomePage({
       <section className="connector-steps" aria-label="How Verdict works">
         <ol className="connector-step-list">
           <li>
-            <span className="connector-step-num">1</span>
+            <span className="connector-step-icon">
+              <ConnectIcon />
+            </span>
             <div>
               <strong>Connect endpoint</strong>
               <span>JSON or SSE</span>
             </div>
           </li>
           <li>
-            <span className="connector-step-num">2</span>
+            <span className="connector-step-icon">
+              <SuiteIcon />
+            </span>
             <div>
               <strong>Import suite JSON</strong>
               <span>Checks + judge rubric</span>
             </div>
           </li>
           <li>
-            <span className="connector-step-num">3</span>
+            <span className="connector-step-icon">
+              <CompareIcon />
+            </span>
             <div>
               <strong>Run, judge &amp; compare</strong>
               <span>Traces, batches, deltas</span>
