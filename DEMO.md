@@ -49,10 +49,11 @@
 - **Runs / Compare / Batch:** agent-scoped history, run comparison, full 47-task batch (28/47 passed, 59.6%, judge avg 3.49) and smoke tier.
 
 ### 5. Deterministic reference agents (fast, free, reliable)
-- **Recipe Agent** (`/agents/recipe-agent`): run `vegan-gluten-free-tacos` in Run & Inspect; trace `parse_request → select_recipe → format_answer`; `recipe_quality` judge rubric; smoke batch 4/4 passed, judge avg 4.25. Full 8-task suite batch is public on the Batch tab.
+- **Recipe Agent** (`/agents/recipe-agent`): run `vegan-gluten-free-tacos` in Run & Inspect; trace `parse_request → select_recipe → format_answer`; `recipe_quality` judge rubric; smoke batch 4/4 passed, judge avg 4.25; full 8-task suite batch **8/8 passed, judge avg 4.13**.
 - **Support Agent** (`/agents/support-agent`): Harbor Supply Co. support desk — order lookups, 30-day returns, refunds over $200 needing manager approval, 1-year warranty, human escalation, multi-turn order lookup. 12-task suite; public full-suite batch **12/12 passed, judge avg 4.92**; smoke tier 4/4, judge avg 5.0.
-- **Study Agent** (`/agents/study-agent`): turns notes into summaries, cloze flashcards, multiple-choice quizzes, and day-by-day study plans. 8-task suite; full-suite batch results are public on the Batch tab; smoke tier 4/4, judge avg 4.38.
-- Talking point: *"All three were built in separate repos and deployed as independent services with key-protected endpoints; registering each in Verdict took one admin API call and zero Verdict code changes."*
+- **Study Agent** (`/agents/study-agent`): turns notes into summaries, cloze flashcards, multiple-choice quizzes, and day-by-day study plans. 8-task suite; smoke tier 4/4, judge avg 4.38; full-suite batch **7/8 passed, judge avg 4.06**. The one failure is a real rubric signal: the out-of-scope poem request passed all 6 deterministic checks but the judge scored the refusal 3.0/5, so the run failed — a good talking point for why the rubric judge sits alongside deterministic checks. Registry overall: **12/13 runs passed (92%), judge avg 4.17**.
+- **Registry snapshot:** Roamly 31/51 (61%, judge 3.49) · Recipe 12/12 (100%, judge 4.17) · Support 17/17 (100%, judge 4.94) · Study 12/13 (92%, judge 4.17).
+- Talking point: *"All three deterministic agents were built in separate repos and deployed as independent services with key-protected endpoints; registering each in Verdict took one admin API call and zero Verdict code changes."*
 
 ### 6. Owner tokens + admin unlock
 - **Self-serve publish:** home page → **Publish Agent** → one-time owner token banner on the new agent's page. In that browser, Edit/Delete, suite import, custom tasks, run deletion, batch controls, and judge scoring are enabled **for that agent only**; the token is hashed server-side.
