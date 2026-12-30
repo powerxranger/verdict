@@ -55,18 +55,71 @@ export function HomePage({
   return (
     <div className="home-page">
       <section className="home-hero">
-        <div className="eyebrow">Agent-Agnostic Evaluation Platform</div>
-        <h1>Evaluate any agent. Just point us at an endpoint.</h1>
-        <p className="home-hero-copy">
-          Connect an HTTP agent over JSON or SSE streaming, import a suite of tasks with declarative
-          checks and an optional judge rubric, then run live, inspect traces and scores, and compare
-          versions.
-        </p>
-        <div className="hero-highlights">
-          <span>JSON + SSE transport</span>
-          <span>Declarative checks + rubric judge</span>
-          <span>Batch runs + durable history</span>
-          <span>Zero agent-specific code</span>
+        <div className="hero-copy">
+          <div className="eyebrow">Agent-Agnostic Evaluation Platform</div>
+          <h1>
+            Evaluate <span className="gradient-text">any agent</span>. Just point us at an endpoint.
+          </h1>
+          <p className="home-hero-copy">
+            Connect an HTTP agent over JSON or SSE streaming, import a suite of tasks with
+            declarative checks and an optional judge rubric, then run live, inspect traces and
+            scores, and compare versions.
+          </p>
+          <div className="hero-highlights">
+            <span>JSON + SSE transport</span>
+            <span>Declarative checks + rubric judge</span>
+            <span>Batch runs + durable history</span>
+            <span>Zero agent-specific code</span>
+          </div>
+        </div>
+        <div className="hero-visual" aria-hidden="true">
+          <div className="hero-trace-card">
+            <div className="hero-trace-head">
+              <span className="trace-dots">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="trace-title">live_eval.trace</span>
+              <span className="trace-live">
+                <span className="trace-live-dot" />
+                Streaming
+              </span>
+            </div>
+            <div className="hero-trace-body">
+              <div className="hero-trace-row" style={{ animationDelay: '0.1s' }}>
+                <span className="trace-node">node_start</span>
+                <span className="trace-name">router</span>
+                <span className="trace-ms">12 ms</span>
+              </div>
+              <div className="hero-trace-row" style={{ animationDelay: '0.35s' }}>
+                <span className="trace-node">node_complete</span>
+                <span className="trace-name">router</span>
+                <span className="trace-ms">248 ms</span>
+              </div>
+              <div className="hero-trace-row" style={{ animationDelay: '0.6s' }}>
+                <span className="trace-node">node_complete</span>
+                <span className="trace-name">itinerary</span>
+                <span className="trace-ms">1.4 s</span>
+              </div>
+              <div className="hero-trace-separator" />
+              <div className="hero-trace-metric" style={{ animationDelay: '0.85s' }}>
+                <span>response_type_ok</span>
+                <span className="trace-status-pass">Pass</span>
+              </div>
+              <div className="hero-trace-metric" style={{ animationDelay: '1.05s' }}>
+                <span>plan_sections_complete</span>
+                <span className="trace-status-pass">8/8</span>
+              </div>
+              <div className="hero-trace-metric" style={{ animationDelay: '1.25s' }}>
+                <span>judge_quality</span>
+                <span className="trace-score">4.2 / 5</span>
+              </div>
+              <div className="hero-trace-progress">
+                <span />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

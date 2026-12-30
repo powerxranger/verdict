@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { AgentInfo, BatchJob, BatchListItem } from '../types';
 import { BatchPanel } from '../components/BatchPanel';
+import { Loader } from '../components/Loader';
 import { errorMessage } from '../utils';
 
 export function AgentBatchTab({ agent }: { agent: AgentInfo }) {
@@ -12,6 +13,7 @@ export function AgentBatchTab({ agent }: { agent: AgentInfo }) {
   const [batches, setBatches] = useState<BatchListItem[]>([]);
   const [selectedBatch, setSelectedBatch] = useState<BatchJob | null>(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
   const refreshBatches = async () => {
     try {
@@ -38,6 +40,8 @@ export function AgentBatchTab({ agent }: { agent: AgentInfo }) {
         }
       } catch (err) {
         if (!cancelled) setError(errorMessage(err));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -100,6 +104,14 @@ export function AgentBatchTab({ agent }: { agent: AgentInfo }) {
       setError(errorMessage(err));
     }
   };
+
+  if (loading) {
+    return (
+      <div className="panel loader-panel">
+        <Loader variant="panel" label="Loading batch runs" detail="Fetching batch progress, results, and summaries" />
+      </div>
+    );
+  }
 
   return (
     <div className="agent-tab-stack">

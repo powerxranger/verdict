@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { AgentInfo, RunListItem } from '../types';
 import { CompareView } from '../components/CompareView';
+import { Loader } from '../components/Loader';
 import { errorMessage } from '../utils';
 
 export function AgentCompareTab({ agent }: { agent: AgentInfo }) {
@@ -32,9 +33,8 @@ export function AgentCompareTab({ agent }: { agent: AgentInfo }) {
 
   if (loading) {
     return (
-      <div className="panel center-screen small-panel">
-        <div className="spinner" />
-        <p>Loading runs...</p>
+      <div className="panel loader-panel">
+        <Loader variant="panel" label="Loading runs" detail="Preparing run history for comparison" />
       </div>
     );
   }

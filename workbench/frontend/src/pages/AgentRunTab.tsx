@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { AgentInfo, ConfigResponse, RunRecord, SuiteInfo, WorkbenchTask } from '../types';
 import { RunDetail } from '../components/RunDetail';
+import { Loader } from '../components/Loader';
 import { ExpectedChips, PromptBlock } from '../components/TaskPieces';
 import { errorMessage, pickDefaultTask, taskRef } from '../utils';
 
@@ -174,9 +175,8 @@ export function AgentRunTab({
 
   if (loading) {
     return (
-      <div className="panel center-screen small-panel">
-        <div className="spinner" />
-        <p>Loading tasks...</p>
+      <div className="panel loader-panel">
+        <Loader variant="panel" label="Loading tasks" detail="Preparing the task sidebar and suite checks" />
       </div>
     );
   }
@@ -409,22 +409,17 @@ export function AgentRunTab({
 
         {running && (
           <div className="panel running-panel">
-            <div className="spinner" />
-            <div>
-              <strong>
-                Running {selectedTask?.id} with {agent.name}...
-              </strong>
-              <p className="muted small">
-                {`The agent is responding; ${judgeActive ? 'the judge will score the output' : 'declarative checks will run'} when it returns.`}
-              </p>
-            </div>
+            <Loader
+              variant="inline"
+              label={`Running ${selectedTask?.id} with ${agent.name}...`}
+              detail={`${judgeActive ? 'Agent is responding; judge rubric will score the output.' : 'Agent is responding; declarative checks will run.'} This can take 30-90 seconds.`}
+            />
           </div>
         )}
 
         {inspecting && (
           <div className="panel running-panel">
-            <div className="spinner" />
-            <strong>Loading saved run...</strong>
+            <Loader variant="inline" label="Loading saved run..." />
           </div>
         )}
 
