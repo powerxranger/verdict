@@ -54,9 +54,15 @@ from verdict.schemas import Step, Task, ToolCall, Trace
 
 _MISSING = object()
 
+class IncompleteStreamError(RuntimeError):
+    """SSE stream closed without a complete event or an explicit error event."""
+
+
 # Free-tier hosts (e.g. Render) can return a brief 502/503 while an instance
-# wakes from sleep. Retry only gateway/connect failures so a cold start does
-# not turn into a failed eval run; real agent errors still fail fast.
+# wakes from sleep, or drop a streaming response before its complete event.
+# Retry gateway/connect failures and incomplete streams so a cold start or
+# proxy hiccup does not turn into a failed eval run; real agent errors
+# (including explicit SSE error events) still fail fast.
 DEFAULT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0, 10.0, 20.0, 30.0)
 _RETRYABLE_STATUS_CODES = {502, 503, 504}
 
@@ -64,7 +70,16 @@ _RETRYABLE_STATUS_CODES = {502, 503, 504}
 def _is_retryable_error(exc: Exception) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code in _RETRYABLE_STATUS_CODES
-    return isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+    return isinstance(
+        exc,
+        (
+            httpx.ConnectError,
+            httpx.ConnectTimeout,
+            httpx.ReadError,
+            httpx.RemoteProtocolError,
+            IncompleteStreamError,
+        ),
+    )
 
 
 def validate_agent_url(url: str, *, resolve: bool = False) -> str:
@@ -339,7 +354,7 @@ class HttpAgent:
                     complete_payload = event["result"] if "result" in event else event
 
         if complete_payload is _MISSING:
-            raise RuntimeError("Agent stream ended without a complete event.")
+            raise IncompleteStreamError("Agent stream ended without a complete event.")
         if isinstance(complete_payload, dict) and "output" in complete_payload:
             payload_data: dict[str, Any] = complete_payload
         else:
