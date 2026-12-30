@@ -13,6 +13,8 @@ export function AgentEditModal({
   onSaved: () => void | Promise<void>;
 }) {
   const [name, setName] = useState(agent.name);
+  const [description, setDescription] = useState(agent.description || '');
+  const [websiteUrl, setWebsiteUrl] = useState(agent.website_url || '');
   const [baseUrl, setBaseUrl] = useState(agent.base_url);
   const [apiKey, setApiKey] = useState('');
   const [authHeader, setAuthHeader] = useState(agent.auth_header || 'Authorization');
@@ -32,6 +34,8 @@ export function AgentEditModal({
     try {
       await workbenchApi.updateAgent(agent.id, {
         name: name.trim(),
+        description: description.trim(),
+        website_url: websiteUrl.trim(),
         base_url: baseUrl.trim(),
         api_key: apiKey.trim() || undefined,
         auth_header: authHeader.trim() || 'Authorization',
@@ -66,6 +70,24 @@ export function AgentEditModal({
           <label>
             <span>Agent ID (fixed)</span>
             <input value={agent.id} disabled />
+          </label>
+        </div>
+        <div className="form-grid">
+          <label>
+            <span>Description</span>
+            <input
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="Short public description"
+            />
+          </label>
+          <label>
+            <span>Website URL</span>
+            <input
+              value={websiteUrl}
+              onChange={(event) => setWebsiteUrl(event.target.value)}
+              placeholder="https://..."
+            />
           </label>
         </div>
         <label>

@@ -38,6 +38,7 @@ export interface ConfigResponse {
   judge_available: boolean;
   storage: string;
   durable: boolean;
+  admin_required: boolean;
   limits: {
     runs_per_hour_per_ip: number;
     runs_per_hour_global: number;
@@ -219,6 +220,8 @@ export interface CreateTaskPayload {
 export interface AgentInfo {
   id: string;
   name: string;
+  description?: string;
+  website_url?: string;
   adapter: string;
   base_url: string;
   auth_header: string;
@@ -229,6 +232,9 @@ export interface AgentInfo {
   suite_count?: number;
   task_count?: number;
   run_count?: number;
+  passed_runs?: number;
+  pass_rate?: number | null;
+  judge_avg_5?: number | null;
   last_run_at?: string | null;
 }
 
@@ -240,6 +246,8 @@ export interface CreateAgentPayload {
   id?: string;
   name: string;
   base_url: string;
+  description?: string;
+  website_url?: string;
   api_key?: string;
   auth_header?: string;
   auth_scheme?: string;

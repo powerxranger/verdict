@@ -9,6 +9,7 @@ stay on the server; the browser only talks to this API.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import re
@@ -18,9 +19,10 @@ from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -194,6 +196,8 @@ class RunRequest(BaseModel):
 class AgentUpdateIn(BaseModel):
     name: str | None = None
     base_url: str | None = None
+    description: str | None = None
+    website_url: str | None = None
     api_key: str | None = None
     clear_api_key: bool = False
     auth_header: str | None = None
@@ -215,6 +219,8 @@ class AgentIn(BaseModel):
     id: str | None = None
     name: str
     base_url: str
+    description: str | None = None
+    website_url: str | None = None
     api_key: str | None = None
     auth_header: str = "Authorization"
     auth_scheme: str = "Bearer"
@@ -246,10 +252,37 @@ def _imported_suite_entries(suite: dict[str, Any]) -> list[dict[str, Any]]:
     return entries
 
 
+def _admin_key_configured() -> bool:
+    return bool(os.getenv("WORKBENCH_ADMIN_KEY", "").strip())
+
+
+async def require_admin(
+    x_workbench_key: str | None = Header(default=None, alias="X-Workbench-Key"),
+) -> None:
+    """Require the admin key for mutations when WORKBENCH_ADMIN_KEY is configured."""
+    expected = os.getenv("WORKBENCH_ADMIN_KEY", "").strip()
+    if not expected:
+        return
+    if not x_workbench_key or not hmac.compare_digest(x_workbench_key, expected):
+        raise HTTPException(status_code=401, detail="Admin key required.")
+
+
+def _validate_website_url(value: str | None) -> str:
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return ""
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Website URL must be an http:// or https:// URL.")
+    return cleaned
+
+
 def _sanitize_agent(entry: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": entry.get("id"),
         "name": entry.get("name"),
+        "description": entry.get("description") or "",
+        "website_url": entry.get("website_url") or "",
         "adapter": "http",
         "base_url": entry.get("base_url"),
         "auth_header": entry.get("auth_header", "Authorization"),
@@ -482,12 +515,21 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         suites = [item for item in store.list_suites() if item.get("agent_id") == agent_id]
         custom = [item for item in store.list_custom() if item.get("agent_id") == agent_id]
         runs = [item for item in store.list_runs() if item.get("agent_id") == agent_id]
+        passed_runs = sum(1 for item in runs if (item.get("summary") or {}).get("passed"))
+        judge_scores = [
+            float((item.get("summary") or {})["judge_score_5"])
+            for item in runs
+            if isinstance((item.get("summary") or {}).get("judge_score_5"), (int, float))
+        ]
         payload = _sanitize_agent(entry)
         payload.update(
             {
                 "suite_count": len(suites),
                 "task_count": sum(len(item.get("tasks") or []) for item in suites) + len(custom),
                 "run_count": len(runs),
+                "passed_runs": passed_runs,
+                "pass_rate": (passed_runs / len(runs)) if runs else None,
+                "judge_avg_5": (sum(judge_scores) / len(judge_scores)) if judge_scores else None,
                 "last_run_at": runs[0].get("created_at") if runs else None,
             }
         )
@@ -665,12 +707,17 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "judge_available": _judge_available(),
         }
 
+    @app.get("/api/admin/verify", dependencies=[Depends(require_admin)])
+    async def verify_admin() -> dict[str, Any]:
+        return {"ok": True, "admin_required": _admin_key_configured()}
+
     @app.get("/api/config")
     async def config() -> dict[str, Any]:
         return {
             "judge_available": _judge_available(),
             "storage": store.backend_name,
             "durable": store.durable,
+            "admin_required": _admin_key_configured(),
             "limits": {
                 "runs_per_hour_per_ip": per_ip_limit,
                 "runs_per_hour_global": global_limit,
@@ -686,7 +733,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     async def list_suites(agent_id: str | None = None) -> dict[str, Any]:
         return {"suites": _suite_summaries(agent_id)}
 
-    @app.post("/api/suites/import", status_code=201)
+    @app.post("/api/suites/import", status_code=201, dependencies=[Depends(require_admin)])
     async def import_suite(payload: dict[str, Any]) -> dict[str, Any]:
         agent_id = str(payload.get("agent_id") or "").strip()
         agent = next((item for item in store.list_agents() if item["id"] == agent_id), None)
@@ -712,7 +759,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "task_count": len(suite["tasks"]),
         }
 
-    @app.delete("/api/suites/{suite_id}")
+    @app.delete("/api/suites/{suite_id}", dependencies=[Depends(require_admin)])
     async def delete_suite(suite_id: str) -> dict[str, Any]:
         if suite_id == "custom" or not store.delete_suite(suite_id):
             raise HTTPException(status_code=404, detail="Imported suite not found.")
@@ -729,7 +776,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Agent not found.")
         return {"agent": _agent_payload(entry)}
 
-    @app.post("/api/agents", status_code=201)
+    @app.post("/api/agents", status_code=201, dependencies=[Depends(require_admin)])
     async def create_agent(payload: AgentIn) -> dict[str, Any]:
         name = payload.name.strip()
         if not name:
@@ -750,9 +797,15 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 raise HTTPException(status_code=409, detail=f"Agent id '{agent_id}' already exists.")
         else:
             agent_id = f"agent-{uuid.uuid4().hex[:8]}"
+        try:
+            website_url = _validate_website_url(payload.website_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         entry = {
             "id": agent_id,
             "name": name,
+            "description": (payload.description or "").strip(),
+            "website_url": website_url,
             "base_url": base_url,
             "api_key": payload.api_key.strip() if payload.api_key else None,
             "auth_header": (payload.auth_header or "Authorization").strip() or "Authorization",
@@ -762,13 +815,13 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         store.add_agent(entry)
         return {"agent": _sanitize_agent(entry)}
 
-    @app.delete("/api/agents/{agent_id}")
+    @app.delete("/api/agents/{agent_id}", dependencies=[Depends(require_admin)])
     async def delete_agent(agent_id: str) -> dict[str, Any]:
         if not store.delete_agent(agent_id):
             raise HTTPException(status_code=404, detail="Agent not found.")
         return {"success": True}
 
-    @app.put("/api/agents/{agent_id}")
+    @app.put("/api/agents/{agent_id}", dependencies=[Depends(require_admin)])
     async def update_agent(agent_id: str, payload: AgentUpdateIn) -> dict[str, Any]:
         existing = next((item for item in store.list_agents() if item["id"] == agent_id), None)
         if existing is None:
@@ -784,6 +837,13 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 updated["base_url"] = validate_agent_url(payload.base_url, resolve=False)
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if payload.description is not None:
+            updated["description"] = payload.description.strip()
+        if payload.website_url is not None:
+            try:
+                updated["website_url"] = _validate_website_url(payload.website_url)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         if payload.auth_header is not None:
             updated["auth_header"] = payload.auth_header.strip() or "Authorization"
         if payload.auth_scheme is not None:
@@ -797,7 +857,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         store.add_agent(updated)
         return {"agent": _sanitize_agent(updated)}
 
-    @app.post("/api/agents/{agent_id}/test")
+    @app.post("/api/agents/{agent_id}/test", dependencies=[Depends(require_admin)])
     async def test_agent(agent_id: str) -> dict[str, Any]:
         entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
         if entry is None:
@@ -860,7 +920,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "tasks": all_tasks,
         }
 
-    @app.post("/api/tasks", status_code=201)
+    @app.post("/api/tasks", status_code=201, dependencies=[Depends(require_admin)])
     async def create_task(payload: CustomTaskIn) -> dict[str, Any]:
         agent_id = (payload.agent_id or "").strip()
         if not agent_id or not any(item["id"] == agent_id for item in store.list_agents()):
@@ -927,7 +987,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         store.add_custom(entry)
         return {"task": entry}
 
-    @app.delete("/api/tasks/{task_id}")
+    @app.delete("/api/tasks/{task_id}", dependencies=[Depends(require_admin)])
     async def delete_task(task_id: str) -> dict[str, Any]:
         if not store.delete_custom(task_id):
             raise HTTPException(status_code=404, detail="Custom task not found.")
@@ -950,7 +1010,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Run not found.")
         return record
 
-    @app.delete("/api/runs/{run_id}")
+    @app.delete("/api/runs/{run_id}", dependencies=[Depends(require_admin)])
     async def delete_run(run_id: str) -> dict[str, Any]:
         if not store.delete("run", run_id):
             raise HTTPException(status_code=404, detail="Run not found.")
@@ -1037,7 +1097,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             "report": report.model_dump(mode="json"),
         }
 
-    @app.post("/api/batches", status_code=202)
+    @app.post("/api/batches", status_code=202, dependencies=[Depends(require_admin)])
     async def create_batch(payload: BatchRequest, request: Request) -> dict[str, Any]:
         suite = next((item for item in store.list_suites() if item["id"] == payload.suite), None)
         if suite is None:
@@ -1168,7 +1228,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Batch not found.")
         return job
 
-    @app.post("/api/batches/{batch_id}/cancel")
+    @app.post("/api/batches/{batch_id}/cancel", dependencies=[Depends(require_admin)])
     async def cancel_batch(batch_id: str) -> dict[str, Any]:
         job = batch_jobs.get(batch_id)
         if job is None:
@@ -1181,7 +1241,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             store.save_batch(job)
         return job
 
-    @app.delete("/api/batches/{batch_id}")
+    @app.delete("/api/batches/{batch_id}", dependencies=[Depends(require_admin)])
     async def delete_batch(batch_id: str) -> dict[str, Any]:
         job = batch_jobs.get(batch_id)
         if job is not None and job.get("status") in {"queued", "running"}:

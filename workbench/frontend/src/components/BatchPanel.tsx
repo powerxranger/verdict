@@ -17,6 +17,7 @@ function formatCost(value?: number | null): string {
 }
 
 export function BatchPanel({
+  canEdit = true,
   batches,
   selectedBatch,
   error,
@@ -26,6 +27,7 @@ export function BatchPanel({
   onInspectRun,
   onRefresh,
 }: {
+  canEdit?: boolean;
   batches: BatchListItem[];
   selectedBatch: BatchJob | null;
   error: string;
@@ -60,7 +62,7 @@ export function BatchPanel({
             </div>
             <div className="agent-actions">
               <span className={statusPillClass(selectedBatch.status)}>{statusLabel(selectedBatch.status)}</span>
-              {active && (
+              {canEdit && active && (
                 <button
                   className="secondary-button compact danger"
                   onClick={() => void onCancel(selectedBatch.id)}
@@ -68,7 +70,7 @@ export function BatchPanel({
                   Cancel Batch
                 </button>
               )}
-              {!active && (
+              {canEdit && !active && (
                 <button
                   className="secondary-button compact danger"
                   onClick={() => void onDelete(selectedBatch.id)}

@@ -6,7 +6,7 @@ import { formatDate, formatMs, formatScore } from '../format';
 import { Loader } from '../components/Loader';
 import { errorMessage } from '../utils';
 
-export function AgentHistoryTab({ agent }: { agent: AgentInfo }) {
+export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
   const navigate = useNavigate();
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,12 +112,14 @@ export function AgentHistoryTab({ agent }: { agent: AgentInfo }) {
                   >
                     Inspect
                   </button>
-                  <button
-                    className="secondary-button compact danger"
-                    onClick={() => void deleteRun(run.id)}
-                  >
-                    Delete
-                  </button>
+                  {canEdit && (
+                    <button
+                      className="secondary-button compact danger"
+                      onClick={() => void deleteRun(run.id)}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

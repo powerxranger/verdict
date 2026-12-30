@@ -30,5 +30,7 @@ services:
         sync: false
       - key: WORKBENCH_ENCRYPTION_KEY
         sync: false
+      - key: WORKBENCH_ADMIN_KEY
+        sync: false
       - key: VERDICT_JUDGE_MODEL
         value: deepseek-flash
