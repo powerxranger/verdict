@@ -15,6 +15,12 @@ import type { AgentInfo, AgentTestResponse, ConfigResponse } from '../types';
 import { AgentEditModal } from '../components/AgentEditModal';
 import { OwnerTokenModal } from '../components/OwnerTokenModal';
 import { AgentMonogram } from '../components/AgentMonogram';
+import {
+  BatchesIcon,
+  OverviewIcon,
+  RunsIcon,
+  TasksIcon,
+} from '../components/Icons';
 import { agentIdentity } from '../agentIdentity';
 import { errorMessage } from '../utils';
 import { AgentTasksTab } from './AgentTasksTab';
@@ -225,6 +231,7 @@ export function AgentPage({
 
       <nav className="agent-tabs" aria-label="Agent workspace tabs">
         <NavLink to={`/agents/${agent.id}`} end className={tabClass}>
+          <OverviewIcon />
           Overview
         </NavLink>
         <Link
@@ -232,6 +239,7 @@ export function AgentPage({
           className={tasksActive ? 'agent-tab active' : 'agent-tab'}
           aria-current={tasksActive ? 'page' : undefined}
         >
+          <TasksIcon />
           Tasks
         </Link>
         <Link
@@ -239,9 +247,11 @@ export function AgentPage({
           className={runsActive ? 'agent-tab active' : 'agent-tab'}
           aria-current={runsActive ? 'page' : undefined}
         >
+          <RunsIcon />
           Runs
         </Link>
         <NavLink to={`/agents/${agent.id}/batch`} className={tabClass}>
+          <BatchesIcon />
           Batches
         </NavLink>
       </nav>
