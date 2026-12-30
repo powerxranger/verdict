@@ -210,7 +210,9 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
                       {agent.has_auth && <span className="badge">Auth</span>}
                     </div>
                     {agent.description && <p className="directory-desc">{agent.description}</p>}
-                    <div className="directory-url mono">{agent.base_url}</div>
+                    <div className="directory-url mono" title={agent.base_url}>
+                      {agent.base_url}
+                    </div>
                     {agent.website_url && (
                       <a
                         className="inline-site-link"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { AgentInfo, RunListItem } from '../types';
 import { formatDate, formatMs, formatScore } from '../format';
@@ -44,6 +44,14 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
     };
   }, [runs]);
 
+  const compareHref = (runId: string) => {
+    const other = runs.find((run) => run.id !== runId);
+    if (!other) {
+      return `/agents/${agent.id}/compare?candidate=${encodeURIComponent(runId)}`;
+    }
+    return `/agents/${agent.id}/compare?baseline=${encodeURIComponent(other.id)}&candidate=${encodeURIComponent(runId)}`;
+  };
+
   const deleteRun = async (runId: string) => {
     if (!window.confirm('Delete this saved run?')) return;
     try {
@@ -62,8 +70,8 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
           <div className="panel-title-row">
             <h2>Runs</h2>
             <span className="muted small">
-              {runs.length} total ? {stats.passed} passed
-              {stats.passRate !== null ? ` (${stats.passRate}%)` : ''} ? Judge avg{' '}
+              {runs.length} total {'\u00b7'} {stats.passed} passed
+              {stats.passRate !== null ? ` (${stats.passRate}%)` : ''} {'\u00b7'} Judge avg{' '}
               {formatScore(stats.judgeAvg)}
             </span>
           </div>
@@ -78,7 +86,10 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
           </div>
         ) : runs.length === 0 ? (
           <div className="empty-note">
-            No runs yet. Evaluate a task in Run & Inspect.
+            No runs yet.{' '}
+            <Link className="link-button" to={`/agents/${agent.id}/run`}>
+              Evaluate a task in Run &amp; Inspect {'\u2192'}
+            </Link>
           </div>
         ) : (
           <div className="history-list">
@@ -112,6 +123,11 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
                   >
                     Inspect
                   </button>
+                  {runs.length > 1 && (
+                    <Link className="secondary-button compact" to={compareHref(run.id)}>
+                      Compare
+                    </Link>
+                  )}
                   {canEdit && (
                     <button
                       className="secondary-button compact danger"

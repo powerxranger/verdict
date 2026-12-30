@@ -62,12 +62,18 @@ export function AgentPage({
       <div className="panel empty-panel">
         <div className="eyebrow">Not Found</div>
         <h2>Agent "{agentId}" was not found</h2>
-        <p className="muted">It may have been deleted. Return to the home page to choose an agent.</p>
-        <p>
-          <Link className="primary-button compact" to="/">
-            Back to Home
-          </Link>
+        <p className="muted">
+          It may have been deleted, or the link may be wrong. Browse the public registry to choose
+          another agent.
         </p>
+        <div className="agent-actions">
+          <Link className="primary-button compact" to="/agents">
+            Browse Agents
+          </Link>
+          <Link className="secondary-button compact" to="/#connect">
+            Publish an Agent
+          </Link>
+        </div>
       </div>
     );
   }
@@ -85,12 +91,12 @@ export function AgentPage({
   };
 
   const deleteAgent = async () => {
-    if (!window.confirm(`Delete agent "${agent.name}" and return to the home page?`)) return;
+    if (!window.confirm(`Delete agent "${agent.name}" and return to the agents directory?`)) return;
     try {
       await workbenchApi.deleteAgent(agent.id);
       forgetOwnerToken(agent.id);
       await refreshAgents();
-      navigate('/');
+      navigate('/agents');
     } catch (err) {
       setTestResult({ success: false, detail: errorMessage(err) });
     }
@@ -129,17 +135,19 @@ export function AgentPage({
       )}
       <section className="panel agent-header-panel">
         <div className="agent-header-main">
-          <Link to="/" className="back-link">
+          <Link to="/agents" className="back-link">
             {'\u2190'} All Agents
           </Link>
           <h1>{agent.name}</h1>
           <div className="agent-header-sub">
-            <span className="mono">{agent.base_url}</span>
+            <span className="mono" title={agent.base_url}>
+              {agent.base_url}
+            </span>
             <span>
               {agent.stream ? 'SSE' : 'JSON'}
-              {agent.has_auth ? ' ? Auth' : ''} ? {agent.suite_count ?? 0} suite
-              {(agent.suite_count ?? 0) === 1 ? '' : 's'} ? {agent.task_count ?? 0} tasks ?{' '}
-              {agent.run_count ?? 0} runs
+              {agent.has_auth ? ' \u00b7 Auth' : ''} {'\u00b7'} {agent.suite_count ?? 0} suite
+              {(agent.suite_count ?? 0) === 1 ? '' : 's'} {'\u00b7'} {agent.task_count ?? 0} tasks{' '}
+              {'\u00b7'} {agent.run_count ?? 0} runs
             </span>
           </div>
         </div>

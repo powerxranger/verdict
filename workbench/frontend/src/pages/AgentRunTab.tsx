@@ -78,7 +78,14 @@ export function AgentRunTab({
     workbenchApi
       .getRun(runParam)
       .then((record) => {
-        if (!cancelled) setCurrentRun(record);
+        if (cancelled) return;
+        if (record.agent_id && record.agent_id !== agent.id) {
+          navigate(`/agents/${record.agent_id}/run?run=${encodeURIComponent(record.id)}`, {
+            replace: true,
+          });
+          return;
+        }
+        setCurrentRun(record);
       })
       .catch((err) => {
         if (!cancelled) setRunError(errorMessage(err));
@@ -89,7 +96,7 @@ export function AgentRunTab({
     return () => {
       cancelled = true;
     };
-  }, [runParam]);
+  }, [runParam, agent.id, navigate]);
 
   useEffect(() => {
     if (!currentRun) return;
@@ -265,7 +272,10 @@ export function AgentRunTab({
                 role="button"
                 tabIndex={0}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') selectTask(ref);
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    selectTask(ref);
+                  }
                 }}
               >
                 <div className="task-item-top">
@@ -390,7 +400,19 @@ export function AgentRunTab({
           </div>
         )}
 
-        {runError && <div className="error-box">{runError}</div>}
+        {runError && (
+          <div className="error-box">
+            {runError}
+            {runParam && !currentRun && !running && (
+              <>
+                {' '}
+                <Link className="link-button" to={`/agents/${agent.id}/history`}>
+                  Back to Runs
+                </Link>
+              </>
+            )}
+          </div>
+        )}
 
         {running && (
           <div className="panel running-panel">

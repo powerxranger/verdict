@@ -43,7 +43,9 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
               <p className="overview-desc muted">No description provided for this agent.</p>
             )}
             <div className="meta-line">
-              <span className="mono">{agent.base_url}</span>
+              <span className="mono" title={agent.base_url}>
+                {agent.base_url}
+              </span>
             </div>
           </div>
           <div className="agent-actions">
@@ -107,7 +109,12 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
               </Link>
             </div>
             {runs.length === 0 ? (
-              <div className="empty-note">No runs yet.</div>
+              <div className="empty-note">
+                No runs yet.{' '}
+                <Link className="link-button" to={`/agents/${agent.id}/run`}>
+                  Run a task {'\u2192'}
+                </Link>
+              </div>
             ) : (
               <div className="compact-run-list">
                 {runs.map((run) => (
@@ -146,7 +153,12 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
               </Link>
             </div>
             {batches.length === 0 ? (
-              <div className="empty-note">No batches yet.</div>
+              <div className="empty-note">
+                No batches yet.{' '}
+                <Link className="link-button" to={`/agents/${agent.id}/tasks`}>
+                  Start one from Tasks {'\u2192'}
+                </Link>
+              </div>
             ) : (
               <div className="compact-run-list">
                 {batches.slice(0, 4).map((batch) => (

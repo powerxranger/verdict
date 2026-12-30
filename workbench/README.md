@@ -21,10 +21,10 @@ A small interactive workbench on top of Verdict: connect an agent, import a suit
 
 | Route | Purpose |
 |---|---|
-| `/` | Home ? connect an agent and read the contract |
+| `/` | Home — publish an agent and read the contract |
 | `/agents` | Public directory of all agents with public pass rate / judge metrics |
 | `/methodology` | How Verdict scores agents: contract, checks, judge rubric, batches/compare, registry metrics |
-| `/agents/{agent_id}` | Public agent overview ? description, website link, stats, latest runs/batches |
+| `/agents/{agent_id}` | Public agent overview — description, website link, stats, latest runs/batches |
 | `/agents/{agent_id}/tasks` | Agent suites, suite JSON import, task library, custom tasks (e.g. `/agents/roamly-ai/tasks`) |
 | `/agents/{agent_id}/run` | Run a task live and inspect trace, checks, and judge |
 | `/agents/{agent_id}/history` | Saved runs for the agent |
@@ -198,7 +198,7 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `GET` | `/api/agents/{id}/verify-owner` | Validate an owner token for one agent (`X-Agent-Owner-Tokens`) |
 | `GET` | `/api/agents` | Connected agents with per-agent suite/task/run counts (secrets redacted) |
 | `GET` | `/api/agents/{id}` | Single agent details + counts |
-| `POST` | `/api/agents/submit` | Public agent submission (rate-limited per IP) ? returns a one-time `owner_token` and its public workspace |
+| `POST` | `/api/agents/submit` | Public agent submission (rate-limited per IP) — returns a one-time `owner_token` and its public workspace |
 | `PUT` | `/api/agents/{id}` | Update an agent (name, URL, auth, stream mode, rotate/clear key) |
 | `DELETE` | `/api/agents/{id}` | Delete an agent |
 | `POST` | `/api/agents/{id}/test` | Send a ping task and report connection status |
