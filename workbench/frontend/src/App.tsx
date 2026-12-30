@@ -1,21 +1,47 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { workbenchApi } from './api';
 import type { AgentInfo, ConfigResponse } from './types';
 import { errorMessage } from './utils';
+import { Loader } from './components/Loader';
 import { HomePage } from './pages/HomePage';
 import { AgentPage } from './pages/AgentPage';
 
+const LOAD_MESSAGES = [
+  'Initializing Verdict...',
+  'Loading agent registry...',
+  'Hydrating workspaces...',
+  'Syncing recent runs...',
+];
+
 export default function App() {
+  const location = useLocation();
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [loadStep, setLoadStep] = useState(0);
 
   const refreshAgents = async () => {
     const data = await workbenchApi.listAgents();
     setAgents(data.agents);
   };
+
+  useEffect(() => {
+    if (!loading) return;
+    const timer = window.setInterval(() => {
+      setLoadStep((current) => (current + 1) % LOAD_MESSAGES.length);
+    }, 900);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
+  const sectionKey = location.pathname.startsWith('/agents/')
+    ? location.pathname.split('/').slice(0, 3).join('/')
+    : location.pathname;
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [sectionKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,9 +68,15 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="app-shell center-screen">
-        <div className="spinner" />
-        <p>Loading Verdict Workbench...</p>
+      <div className="loader-screen">
+        <Loader
+          variant="page"
+          label={LOAD_MESSAGES[loadStep]}
+          detail="Agent-agnostic evaluation workbench"
+        />
+        <div className="loader-screen-footer">
+          JSON + SSE transport {'\u00b7'} Declarative checks {'\u00b7'} Rubric judge {'\u00b7'} Durable history
+        </div>
       </div>
     );
   }
@@ -94,21 +126,23 @@ export default function App() {
         </div>
       )}
 
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <HomePage config={config} agents={agents} onAgentsChanged={refreshAgents} />
-          }
-        />
-        <Route
-          path="/agents/:agentId/*"
-          element={
-            <AgentPage config={config} agents={agents} refreshAgents={refreshAgents} />
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <div className="route-view" key={sectionKey}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <HomePage config={config} agents={agents} onAgentsChanged={refreshAgents} />
+            }
+          />
+          <Route
+            path="/agents/:agentId/*"
+            element={
+              <AgentPage config={config} agents={agents} refreshAgents={refreshAgents} />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
     </div>
   );
 }

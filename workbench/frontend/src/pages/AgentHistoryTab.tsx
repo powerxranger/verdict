@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { AgentInfo, RunListItem } from '../types';
 import { formatDate, formatMs, formatScore } from '../format';
+import { Loader } from '../components/Loader';
 import { errorMessage } from '../utils';
 
 export function AgentHistoryTab({ agent }: { agent: AgentInfo }) {
@@ -94,9 +95,8 @@ export function AgentHistoryTab({ agent }: { agent: AgentInfo }) {
         </div>
 
         {loading ? (
-          <div className="center-screen small-panel">
-            <div className="spinner" />
-            <p>Loading runs...</p>
+          <div className="loader-panel">
+            <Loader variant="panel" label="Loading run history" detail="Fetching saved evaluations and judge scores" />
           </div>
         ) : runs.length === 0 ? (
           <div className="empty-note">

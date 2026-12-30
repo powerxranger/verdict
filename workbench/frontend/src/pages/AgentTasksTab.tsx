@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { ConfigResponse, AgentInfo, SuiteInfo, TasksResponse, WorkbenchTask } from '../types';
 import { SuitesPanel } from '../components/SuitesPanel';
+import { Loader } from '../components/Loader';
 import { CustomTaskModal } from '../components/CustomTaskModal';
 import { errorMessage, pickDefaultTask, taskRef } from '../utils';
 
@@ -128,9 +129,12 @@ export function AgentTasksTab({
 
   if (loading) {
     return (
-      <div className="panel center-screen small-panel">
-        <div className="spinner" />
-        <p>Loading suites and tasks...</p>
+      <div className="panel loader-panel">
+        <Loader
+          variant="panel"
+          label="Loading agent tasks"
+          detail="Fetching suites, declarative checks, and custom tasks"
+        />
       </div>
     );
   }
