@@ -1,4 +1,13 @@
-export function BrandMark({ className }: { className?: string }) {
+export function BrandMark({
+  className,
+  tone = 'ink',
+}: {
+  className?: string;
+  tone?: 'ink' | 'paper';
+}) {
+  const disc = tone === 'paper' ? '#f6f1e6' : '#181512';
+  const mark = tone === 'paper' ? '#181512' : '#fffdf8';
+  const ring = tone === 'paper' ? 'rgba(24, 21, 18, 0.28)' : 'rgba(255, 253, 248, 0.36)';
   return (
     <svg
       className={className}
@@ -7,17 +16,16 @@ export function BrandMark({ className }: { className?: string }) {
       aria-hidden="true"
       focusable="false"
     >
-      <circle cx="32" cy="32" r="30.5" fill="#1e1b18" />
+      <circle cx="32" cy="32" r="30.5" fill={disc} />
       <circle
         cx="32"
         cy="32"
         r="25.2"
         fill="none"
-        stroke="#fffdf8"
-        strokeOpacity="0.36"
+        stroke={ring}
         strokeWidth="1.4"
       />
-      <path d="M18.8 18.6H25.9L32 32.1L38.1 18.6H45.2L36 46.4H28Z" fill="#fffdf8" />
+      <path d="M18.8 18.6H25.9L32 32.1L38.1 18.6H45.2L36 46.4H28Z" fill={mark} />
     </svg>
   );
 }

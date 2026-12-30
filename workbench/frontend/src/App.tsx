@@ -13,6 +13,7 @@ import { errorMessage } from './utils';
 import { Loader } from './components/Loader';
 import { BrandMark } from './components/BrandMark';
 import { AgentsMenu } from './components/AgentsMenu';
+import { SiteFooter } from './components/SiteFooter';
 import { HomePage } from './pages/HomePage';
 import { AgentPage } from './pages/AgentPage';
 import { AgentsDirectoryPage } from './pages/AgentsDirectoryPage';
@@ -102,7 +103,8 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <>
+      <div className="app-shell">
       <header className="navbar">
         <Link to="/" className="navbar-brand">
           <BrandMark className="brand-mark" />
@@ -152,6 +154,8 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
-    </div>
+      </div>
+      <SiteFooter />
+    </>
   );
 }
