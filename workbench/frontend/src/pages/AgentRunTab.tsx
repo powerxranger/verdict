@@ -299,36 +299,24 @@ export function AgentRunTab({
           <section className="panel task-panel">
             <div className="task-panel-head">
               <div>
-                <div className="eyebrow">
-                  {selectedTask.custom ? 'Custom Task' : `${selectedSuite?.name || selectedTask.suite} Task`}
-                </div>
                 <h2 className="mono">{selectedTask.id}</h2>
                 <div className="meta-line">
-                  <span>
-                    Suite <strong>{selectedTask.suite || 'custom'}</strong>
-                  </span>
-                  <span>
-                    Category <strong>{String(selectedTask.metadata?.category || 'other')}</strong>
-                  </span>
+                  <span>{selectedTask.custom ? 'Custom' : selectedSuite?.name || selectedTask.suite}</span>
+                  <span>{String(selectedTask.metadata?.category || 'other')}</span>
                   {selectedTask.metadata?.public_sample !== undefined && (
                     <span>
-                      Split{' '}
-                      <strong>
-                        {selectedTask.metadata?.public_sample === true ? 'Showcase' : 'Held-out'}
-                      </strong>
+                      {selectedTask.metadata?.public_sample === true ? 'Showcase' : 'Held-out'}
                     </span>
                   )}
                   {selectedTask.tier_tags.length > 0 && (
-                    <span>
-                      Tiers <strong>{selectedTask.tier_tags.join(', ')}</strong>
-                    </span>
+                    <span>{selectedTask.tier_tags.join(', ')}</span>
                   )}
                 </div>
               </div>
-              <div className="expected-box">
-                <span className="muted small">Expected Checks</span>
+              <details className="expected-details">
+                <summary>Expected Checks</summary>
                 <ExpectedChips task={selectedTask} />
-              </div>
+              </details>
             </div>
             <PromptBlock task={selectedTask} />
 
@@ -341,7 +329,7 @@ export function AgentRunTab({
                 </div>
               </div>
               <label className="run-field">
-                <span>Scoring</span>
+                <span>Judge</span>
                 <span className="checkbox-inline">
                   <input
                     type="checkbox"
@@ -352,10 +340,10 @@ export function AgentRunTab({
                   <span>
                     LLM Judge
                     {config && !config.judge_available
-                      ? ' (server key missing)'
+                      ? ' (no key)'
                       : judgeAvailable
-                        ? ' (suite rubric)'
-                        : ' (suite has no judge)'}
+                        ? ' (rubric)'
+                        : ' (none)'}
                   </span>
                 </span>
               </label>
@@ -390,14 +378,6 @@ export function AgentRunTab({
                 {running ? 'Running...' : 'Run Task'}
               </button>
             </div>
-            {config && (
-              <div className="muted small">
-                Sends task JSON to{' '}
-                <span className="mono">{agent.base_url}</span> ({agent.stream ? 'SSE Stream' : 'JSON Response'}) and
-                scores the response with declarative checks
-                {judgeAvailable ? ' plus the suite judge rubric' : ''}.
-              </div>
-            )}
           </section>
         ) : (
           <div className="panel empty-panel">
@@ -424,15 +404,6 @@ export function AgentRunTab({
         )}
 
         {currentRun && !running && !inspecting && <RunDetail run={currentRun} />}
-
-        {!currentRun && !running && !inspecting && selectedTask && (
-          <div className="panel empty-panel">
-            <h3>Ready to Evaluate {selectedTask.id}</h3>
-            <p className="muted">
-              Run it live to capture a Verdict trace, deterministic checks, and judge rubric for this task.
-            </p>
-          </div>
-        )}
       </main>
     </div>
   );

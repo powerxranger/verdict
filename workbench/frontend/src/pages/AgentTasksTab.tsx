@@ -5,7 +5,7 @@ import type { ConfigResponse, AgentInfo, SuiteInfo, TasksResponse, WorkbenchTask
 import { SuitesPanel } from '../components/SuitesPanel';
 import { Loader } from '../components/Loader';
 import { CustomTaskModal } from '../components/CustomTaskModal';
-import { errorMessage, pickDefaultTask, taskRef } from '../utils';
+import { errorMessage, taskRef } from '../utils';
 
 export function AgentTasksTab({
   agent,
@@ -144,7 +144,7 @@ export function AgentTasksTab({
       {error && <div className="error-box">{error}</div>}
 
       <div className="batch-defaults">
-        <span className="batch-defaults-label">Batch Defaults</span>
+        <span className="batch-defaults-label">Batch</span>
         <label className="checkbox-inline">
           <input
             type="checkbox"
@@ -152,11 +152,10 @@ export function AgentTasksTab({
             disabled={!config?.judge_available}
             onChange={(event) => setBatchJudge(event.target.checked)}
           />
-          <span>LLM Judge</span>
+          <span>Judge</span>
         </label>
         {batchJudge && config?.judge_available && (
           <label className="inline-label">
-            <span>Threshold</span>
             <input
               className="threshold-input"
               type="number"
@@ -165,10 +164,10 @@ export function AgentTasksTab({
               step={0.1}
               value={batchThreshold}
               onChange={(event) => setBatchThreshold(event.target.value)}
+              aria-label="Judge threshold"
             />
           </label>
         )}
-        <span className="muted small">Applied when running a batch from suite cards below.</span>
       </div>
 
       <SuitesPanel
@@ -176,23 +175,16 @@ export function AgentTasksTab({
         agentName={agent.name}
         suites={suites}
         onChanged={refreshAll}
-        onUseSuite={async (suiteId) => {
-          const suiteTasks = tasks.filter((task) => task.suite === suiteId);
-          const first = pickDefaultTask(suiteTasks);
-          if (first) openTask(first);
-        }}
         onRunBatch={startBatch}
       />
 
       <section className="panel">
         <div className="panel-heading">
-          <div>
-            <div className="eyebrow">Task Library</div>
-            <h2>{agent.name} Tasks</h2>
-            <p className="muted small">
-              All tasks assigned to this agent across its imported suites and custom tasks.
-              {tasks.length > 0 && ` ${filteredTasks.length} of ${tasks.length} shown.`}
-            </p>
+          <div className="panel-title-row">
+            <h2>Tasks</h2>
+            <span className="muted small">
+              {filteredTasks.length} of {tasks.length}
+            </span>
           </div>
           <button className="primary-button compact" onClick={() => setShowCustomForm(true)}>
             + New Task
@@ -238,7 +230,7 @@ export function AgentTasksTab({
         {filteredTasks.length === 0 ? (
           <div className="empty-note">
             {tasks.length === 0
-              ? 'No tasks yet for this agent. Import a suite above or create a custom task.'
+              ? 'No tasks yet. Import a suite or create a custom task.'
               : 'No tasks match these filters.'}
           </div>
         ) : (

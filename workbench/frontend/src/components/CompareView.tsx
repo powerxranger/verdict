@@ -53,9 +53,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
     return (
       <div className="panel empty-panel">
         <h3>Compare Runs</h3>
-        <p className="muted">
-          Run a task at least twice to compare iterations side by side. Saved runs on the server will appear here.
-        </p>
+        <p className="muted">Run a task at least twice to compare iterations.</p>
       </div>
     );
   }
@@ -64,9 +62,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
     <div className="compare-view">
       <section className="panel">
         <h3>Compare Two Runs</h3>
-        <p className="muted">
-          Pick a baseline and a candidate. Compare deterministic checks and judge scores per metric.
-        </p>
+        <p className="muted small">Pick two runs to compare.</p>
         <div className="compare-controls">
           <label>
             <span>Baseline</span>
@@ -134,9 +130,6 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
           {report.split_deltas && report.split_deltas.length > 0 && (
             <section className="panel">
               <h3>Eval Split</h3>
-              <p className="muted small">
-                Held-out excludes public showcase prompts.
-              </p>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>

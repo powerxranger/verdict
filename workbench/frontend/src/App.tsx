@@ -96,8 +96,7 @@ export default function App() {
               </Link>
             </h1>
             <p className="subtitle">
-              Connect an HTTP agent, import a suite, run live, inspect traces and judge scores, then
-              compare versions.
+              Evaluate any agent over a simple HTTP contract.
             </p>
           </div>
         </div>
