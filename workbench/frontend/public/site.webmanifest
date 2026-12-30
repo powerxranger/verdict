@@ -4,8 +4,8 @@
   "description": "Public, agent-agnostic evaluation platform: connect any HTTP agent, import declarative eval suites, run live evaluations, inspect traces and judge scores, and compare versions.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f7f3eb",
-  "theme_color": "#f7f3eb",
+  "background_color": "#f2ede3",
+  "theme_color": "#f2ede3",
   "icons": [
     {
       "src": "/icon-192.png",
