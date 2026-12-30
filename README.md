@@ -25,7 +25,7 @@ Live: https://verdict-workbench.vercel.app (API: https://verdict-workbench-api.o
 
 The Workbench is organized around agents and their own workspaces:
 
-1. **Navbar + public registry** ? top navigation links directly to public agents; `/agents` is the public directory with pass rate and judge averages, and `/methodology` explains the contract, checks, judge, batches, and metrics
+1. **Navbar + public registry** ? top navigation links directly to public agents; `/agents` is the public directory with pass rate and judge averages plus search, sort, and transport/access filters, and `/methodology` explains the contract, checks, judge, batches, and metrics
 2. **Home (`/`)** ? connect an HTTP agent (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport, optional description/website) with the agent contract beside the form
 3. **Per-agent public workspace (`/agents/<agent_id>/...`)** ? each agent gets its own public URL with scoped tabs:
    - **Overview** (`/agents/<id>`) ? public summary: description, website link, pass rate, judge average, latest runs/batches
