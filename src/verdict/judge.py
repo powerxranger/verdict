@@ -282,15 +282,40 @@ class RubricJudge:
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
         }
-        try:
-            response = await self.client.chat.completions.create(
-                **kwargs, response_format={"type": "json_object"}
-            )
-        except Exception:
-            response = await self.client.chat.completions.create(**kwargs)
-
-        text = response.choices[0].message.content or ""
-        scores, rationales = parse_judge_response_for(text, self.criteria)
+        scores: dict[str, int] = {}
+        rationales: dict[str, str] = {}
+        response = None
+        parse_error: ValueError | None = None
+        for attempt in range(2):
+            attempt_messages = messages
+            if attempt:
+                attempt_messages = [
+                    *messages,
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous reply was not valid JSON for the required "
+                            "schema. Return ONLY the JSON object with scores and rationales."
+                        ),
+                    },
+                ]
+            attempt_kwargs = {**kwargs, "messages": attempt_messages}
+            try:
+                response = await self.client.chat.completions.create(
+                    **attempt_kwargs, response_format={"type": "json_object"}
+                )
+            except Exception:
+                response = await self.client.chat.completions.create(**attempt_kwargs)
+            text = response.choices[0].message.content or ""
+            try:
+                scores, rationales = parse_judge_response_for(text, self.criteria)
+                parse_error = None
+                break
+            except ValueError as exc:
+                parse_error = exc
+        if parse_error is not None:
+            raise parse_error
+        assert response is not None
 
         usage_meta: dict[str, Any] = {}
         usage = getattr(response, "usage", None)

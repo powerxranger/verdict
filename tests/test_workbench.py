@@ -146,6 +146,34 @@ def _create_agent(
     return owner_token
 
 
+
+def test_summarize_result_judge_error_is_not_a_pass() -> None:
+    from verdict.metrics import metric as make_metric
+
+    result = RunResult(
+        suite="s",
+        agent="a",
+        task_id="t",
+        trace=Trace(task_id="t", input={"message": "hi"}, output={"answer": "ok"}),
+        metrics=[
+            make_metric("answer_present", passed=True, score=1.0),
+            make_metric(
+                "plan_quality",
+                passed=None,
+                score=None,
+                detail="judge error: ValueError: bad json",
+                metadata={"model": "deepseek-chat", "error": "bad json"},
+            ),
+        ],
+        started_at="2026-01-01T00:00:00+00:00",
+        finished_at="2026-01-01T00:00:01+00:00",
+    )
+    summary = summarize_result(result)
+    assert summary["deterministic_passed"] is True
+    assert summary["judge_error"] == "bad json"
+    assert summary["passed"] is False
+
+
 def test_empty_workbench_and_config(tmp_path: Path, monkeypatch) -> None:
     client = _client(tmp_path, monkeypatch, per_ip=7, global_limit=19)
     assert client.get("/api/tasks").json()["tasks"] == []

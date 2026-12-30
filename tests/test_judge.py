@@ -29,6 +29,7 @@ from verdict.judge import (
     parse_judge_response_for,
     validate_judge_config,
 )
+from verdict.metrics import result_passed
 from verdict.report import write_jsonl
 from verdict.schemas import MetricResult, RunResult, Trace
 
@@ -55,8 +56,10 @@ class _Response:
 
 
 class _Completions:
-    def __init__(self, content: str, *, fail_json_mode: bool = False) -> None:
-        self.content = content
+    def __init__(
+        self, content: str | list[str], *, fail_json_mode: bool = False
+    ) -> None:
+        self.contents = list(content) if isinstance(content, list) else [content]
         self.fail_json_mode = fail_json_mode
         self.calls: list[dict] = []
 
@@ -64,7 +67,8 @@ class _Completions:
         self.calls.append(kwargs)
         if self.fail_json_mode and "response_format" in kwargs:
             raise RuntimeError("response_format is not supported")
-        return _Response(self.content)
+        index = min(len(self.calls) - 1, len(self.contents) - 1)
+        return _Response(self.contents[index])
 
 
 class _Chat:
@@ -73,7 +77,7 @@ class _Chat:
 
 
 class _Client:
-    def __init__(self, content: str, *, fail_json_mode: bool = False) -> None:
+    def __init__(self, content: str | list[str], *, fail_json_mode: bool = False) -> None:
         self.completions = _Completions(content, fail_json_mode=fail_json_mode)
         self.chat = _Chat(self.completions)
 
@@ -93,7 +97,7 @@ def _judge_content(
 
 
 def _make_judge(
-    content: str,
+    content: str | list[str],
     *,
     fail_json_mode: bool = False,
     threshold: float = 3.5,
@@ -245,6 +249,41 @@ def test_rubric_judge_retries_without_json_mode() -> None:
     assert any(item.name == "answer_quality" and item.passed is True for item in metrics)
     assert len(stub.completions.calls) == 2
     assert "response_format" not in stub.completions.calls[1]
+
+
+def test_rubric_judge_retries_once_on_invalid_json_reply() -> None:
+    judge, stub = _make_judge(["not valid json", _judge_content()])
+    metrics = asyncio.run(judge.judge_output("Prompt", {"kind": "answer"}))
+    headline = next(item for item in metrics if item.name == "answer_quality")
+    assert headline.passed is True
+    assert len(stub.completions.calls) == 2
+    retry_messages = stub.completions.calls[1]["messages"]
+    assert len(retry_messages) == 3
+    assert "not valid JSON" in retry_messages[-1]["content"]
+
+
+def test_rubric_judge_keeps_error_metric_when_both_replies_are_invalid() -> None:
+    judge, stub = _make_judge("still not json")
+    metrics = asyncio.run(judge.judge_output("Prompt", {"kind": "answer"}))
+    assert metrics[0].passed is None
+    assert metrics[0].detail.startswith("judge error:")
+    assert len(stub.completions.calls) == 2
+
+
+def test_result_passed_treats_judge_error_as_failure() -> None:
+    result = _result()
+    result.metrics.append(
+        MetricResult(
+            name="answer_quality",
+            passed=None,
+            score=None,
+            detail="judge error: ValueError: bad json",
+            metadata={"model": "deepseek-flash", "error": "bad json"},
+        )
+    )
+    assert result_passed(result) is False
+    result.metrics[-1] = MetricResult(name="answer_quality", passed=True, score=0.8)
+    assert result_passed(result) is True
 
 
 def test_rubric_judge_should_judge_gating() -> None:
