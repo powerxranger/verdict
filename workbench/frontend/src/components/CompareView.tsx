@@ -52,7 +52,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
   if (runs.length < 2) {
     return (
       <div className="panel empty-panel">
-        <h3>Compare runs</h3>
+        <h3>Compare Runs</h3>
         <p className="muted">
           Run a task at least twice to compare iterations side by side. Saved runs on the server will appear here.
         </p>
@@ -63,7 +63,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
   return (
     <div className="compare-view">
       <section className="panel">
-        <h3>Compare two runs</h3>
+        <h3>Compare Two Runs</h3>
         <p className="muted">
           Pick a baseline and a candidate. Compare deterministic checks and judge scores per metric.
         </p>
@@ -89,7 +89,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
             </select>
           </label>
           <button className="primary-button" disabled={!canCompare || loading} onClick={handleCompare}>
-            {loading ? 'Comparing…' : 'Compare runs'}
+            {loading ? 'Comparing…' : 'Compare Runs'}
           </button>
         </div>
         {!canCompare && <div className="empty-note">Choose two different runs.</div>}
@@ -116,7 +116,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
               <strong>{result.baseline.label}</strong>
               <div className="meta-line">
                 <button className="link-button" onClick={() => onInspect(result.baseline.id)}>
-                  inspect baseline
+                  Inspect Baseline
                 </button>
               </div>
             </div>
@@ -125,7 +125,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
               <strong>{result.candidate.label}</strong>
               <div className="meta-line">
                 <button className="link-button" onClick={() => onInspect(result.candidate.id)}>
-                  inspect candidate
+                  Inspect Candidate
                 </button>
               </div>
             </div>
@@ -133,17 +133,17 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
 
           {report.split_deltas && report.split_deltas.length > 0 && (
             <section className="panel">
-              <h3>Eval split</h3>
+              <h3>Eval Split</h3>
               <p className="muted small">
-                Held-out excludes the public showcase prompts.
+                Held-out excludes public showcase prompts.
               </p>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
                       <th>Split</th>
-                      <th>Baseline pass</th>
-                      <th>Candidate pass</th>
+                      <th>Baseline Pass</th>
+                      <th>Candidate Pass</th>
                       <th>Delta</th>
                     </tr>
                   </thead>
@@ -181,7 +181,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
           )}
 
           <section className="panel">
-            <h3>Task changes</h3>
+            <h3>Task Changes</h3>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
@@ -190,7 +190,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
                     <th>Change</th>
                     <th>Baseline</th>
                     <th>Candidate</th>
-                    <th>Failed metrics (candidate)</th>
+                    <th>Failed Metrics (Candidate)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -219,7 +219,7 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
           </section>
 
           <section className="panel">
-            <h3>Metric deltas</h3>
+            <h3>Metric Deltas</h3>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
@@ -227,8 +227,8 @@ export function CompareView({ runs, onInspect }: CompareViewProps) {
                     <th>Metric</th>
                     <th>Baseline</th>
                     <th>Candidate</th>
-                    <th>Score delta</th>
-                    <th>Pass rate delta</th>
+                    <th>Score Delta</th>
+                    <th>Pass Rate Delta</th>
                   </tr>
                 </thead>
                 <tbody>

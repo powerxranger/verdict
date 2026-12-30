@@ -86,7 +86,7 @@ export function SuitesPanel({
           <div>
             <h3>Suites</h3>
             <p className="muted small">
-              Suites bundle tasks, declarative checks, tiers, and an optional LLM judge rubric.
+              Suites bundle tasks, declarative checks, tiers, and an optional judge rubric.
               Import a suite JSON file to evaluate an agent against it.
             </p>
           </div>
@@ -97,8 +97,8 @@ export function SuitesPanel({
               <div className="agent-main">
                 <div className="history-top">
                   <strong>{suite.name}</strong>
-                  <span className="chip">{suite.task_count} tasks</span>
-                  {suite.has_judge && <span className="chip chip-showcase">judge rubric</span>}
+                  <span className="badge">{suite.task_count} Tasks</span>
+                  {suite.has_judge && <span className="chip chip-showcase">Judge Rubric</span>}
                 </div>
                 <div className="meta-line">
                   <span>{suite.id}</span>
@@ -110,7 +110,7 @@ export function SuitesPanel({
                   className="secondary-button compact"
                   onClick={() => void onUseSuite(suite.id)}
                 >
-                  View tasks
+                  View Tasks
                 </button>
                 {Object.entries(suite.tiers || {}).map(([tierName, ids]) => (
                   <button
@@ -118,14 +118,14 @@ export function SuitesPanel({
                     className="primary-button compact"
                     onClick={() => void onRunBatch(suite.id, tierName)}
                   >
-                    Run {tierName} ({Array.isArray(ids) ? ids.length : 0})
+                    Run {tierName.charAt(0).toUpperCase() + tierName.slice(1)} ({Array.isArray(ids) ? ids.length : 0})
                   </button>
                 ))}
                 <button
                   className="secondary-button compact"
                   onClick={() => void onRunBatch(suite.id)}
                 >
-                  Run all ({suite.task_count})
+                  Run All ({suite.task_count})
                 </button>
                 <button
                   className="secondary-button compact danger"
@@ -142,7 +142,7 @@ export function SuitesPanel({
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h3>Import suite JSON</h3>
+            <h3>Import Suite JSON</h3>
             <p className="muted small">
               Paste a suite file or choose a <code>.json</code> file. Required:{' '}
               <code>name</code> and <code>tasks</code>; optional: <code>description</code>,{' '}
@@ -152,7 +152,7 @@ export function SuitesPanel({
         </div>
         <form className="agent-form" onSubmit={importSuite}>
           <label>
-            <span>Suite file</span>
+            <span>Suite File</span>
             <input
               ref={fileInput}
               type="file"
@@ -175,7 +175,7 @@ export function SuitesPanel({
           {success && <div className="agent-test-result pass">{success}</div>}
           <div className="modal-actions">
             <button type="submit" className="primary-button" disabled={importing || !jsonText.trim()}>
-              {importing ? 'Importing…' : 'Import suite'}
+              {importing ? 'Importing…' : 'Import Suite'}
             </button>
           </div>
         </form>

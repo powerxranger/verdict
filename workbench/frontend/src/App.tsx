@@ -169,11 +169,11 @@ function CustomTaskModal({
       <form className="modal panel" onSubmit={submit}>
         <div className="modal-head">
           <div>
-            <div className="eyebrow">Custom task</div>
-            <h2>Add a custom task</h2>
+            <div className="eyebrow">Custom Task</div>
+            <h2>Add a Custom Task</h2>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
-            x
+            {'\u00d7'}
           </button>
         </div>
         <label>
@@ -196,7 +196,7 @@ function CustomTaskModal({
         </label>
         <div className="form-grid">
           <label>
-            <span>Must mention (comma-separated, optional)</span>
+            <span>Must Mention (comma-separated, optional)</span>
             <input
               value={mentions}
               onChange={(event) => setMentions(event.target.value)}
@@ -204,7 +204,7 @@ function CustomTaskModal({
             />
           </label>
           <label>
-            <span>Must not mention (comma-separated, optional)</span>
+            <span>Must Not Mention (comma-separated, optional)</span>
             <input
               value={forbidden}
               onChange={(event) => setForbidden(event.target.value)}
@@ -213,7 +213,7 @@ function CustomTaskModal({
           </label>
         </div>
         <label>
-          <span>Output regex (optional, case-insensitive)</span>
+          <span>Output Regex (optional, case-insensitive)</span>
           <input
             value={regex}
             onChange={(event) => setRegex(event.target.value)}
@@ -221,7 +221,7 @@ function CustomTaskModal({
           />
         </label>
         <label>
-          <span>Expected output fields (JSON object, optional)</span>
+          <span>Expected Output Fields (JSON object, optional)</span>
           <textarea
             rows={2}
             value={fieldsText}
@@ -243,7 +243,7 @@ function CustomTaskModal({
             Cancel
           </button>
           <button type="submit" className="primary-button" disabled={saving}>
-            {saving ? 'Saving...' : 'Add task'}
+            {saving ? 'Saving...' : 'Add Task'}
           </button>
         </div>
       </form>
@@ -606,7 +606,7 @@ export default function App() {
     return (
       <div className="app-shell center-screen">
         <div className="spinner" />
-        <p>Loading tasks and saved runs…</p>
+        <p>Loading tasks and saved runs...</p>
       </div>
     );
   }
@@ -614,31 +614,28 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div>
-          <div className="eyebrow">Verdict eval harness</div>
-          <h1>Verdict Eval Workbench</h1>
-          <p className="subtitle">
-            Connect an agent API, import a suite, run tasks live, inspect traces/metrics/judge scores,
-            then compare versions.
-          </p>
+        <div className="brand-lockup">
+          <div className="brand-mark" aria-hidden="true">V</div>
+          <div>
+            <div className="eyebrow">Agent Evaluation Harness</div>
+            <h1>Verdict Workbench</h1>
+            <p className="subtitle">
+              Connect an agent, import a suite, run live, inspect traces and judge scores, then compare versions.
+            </p>
+          </div>
         </div>
         <div className="topbar-status">
           {config && (
-            <>
-              <span className={`pill ${config.judge_available ? 'pill-pass' : 'pill-neutral'}`}>
-                judge {config.judge_available ? 'ready' : 'unavailable'}
+            <div className="status-cluster">
+              <span className={`status-badge ${config.judge_available ? 'status-ok' : 'status-neutral'}`}>
+                <span className="status-dot" />
+                Judge {config.judge_available ? 'Ready' : 'Unavailable'}
               </span>
-              <span className={`pill ${config.durable ? 'pill-pass' : 'pill-neutral'}`}>
-                storage {config.storage}
-                {config.durable ? ' (durable)' : ' (local)'}
+              <span className={`status-badge ${config.durable ? 'status-ok' : 'status-neutral'}`}>
+                <span className="status-dot" />
+                Storage {config.storage === 'postgres' ? 'Postgres' : 'SQLite'} {'\u00b7'} {config.durable ? 'Durable' : 'Local'}
               </span>
-              <span className="summary-chip">
-                {config.limits.runs_per_hour_per_ip} runs/hour · {config.limits.max_concurrent_runs} concurrent
-              </span>
-              <span className="summary-chip source-chip">
-                {selectedAgent?.base_url || 'No agent selected'}
-              </span>
-            </>
+            </div>
           )}
         </div>
       </header>
@@ -657,34 +654,34 @@ export default function App() {
               <span className="muted small">{filteredTasks.length} of {tasks.length}</span>
             </div>
             <button className="primary-button compact" onClick={() => setShowCustomForm(true)}>
-              + Custom
+              + New Task
             </button>
           </div>
           <input
             className="search-input"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search id, prompt, category…"
+            placeholder="Search tasks, prompts, categories..."
           />
           <select
             className="filter-select"
             value={suiteFilter}
             onChange={(event) => setSuiteFilter(event.target.value)}
           >
-            <option value="all">All suites</option>
+            <option value="all">All Suites</option>
             {suites.map((suite) => (
               <option key={suite.id} value={suite.id}>
                 {suite.name} ({suite.task_count})
               </option>
             ))}
-            <option value="custom">Custom tasks</option>
+            <option value="custom">Custom Tasks</option>
           </select>
           <select
             className="filter-select"
             value={category}
             onChange={(event) => setCategory(event.target.value)}
           >
-            <option value="all">All categories</option>
+            <option value="all">All Categories</option>
             {categories.map((value) => (
               <option key={value} value={value}>
                 {value}
@@ -706,21 +703,22 @@ export default function App() {
                   }}
                 >
                   <div className="task-item-top">
-                    <strong>{task.id}</strong>
+                    <strong className="mono">{task.id}</strong>
                     <div className="task-badges">
-                      {task.custom && <span className="chip chip-custom">custom</span>}
-                      {task.imported && <span className="chip">{task.suite}</span>}
+                      {task.custom && <span className="badge badge-accent">Custom</span>}
                       {task.metadata?.public_sample === true && (
-                        <span className="chip chip-showcase">showcase</span>
+                        <span className="badge badge-accent">Showcase</span>
                       )}
-                      {task.tier_tags.includes('smoke') && <span className="chip">smoke</span>}
+                      {task.tier_tags.includes('smoke') && <span className="badge">Smoke</span>}
                     </div>
                   </div>
                   <div className="task-preview">
                     {task.turns?.length ? `${task.turns.length} turns · ${task.turns[0]}` : task.message}
                   </div>
                   <div className="task-item-bottom">
-                    <span className="chip">{taskCategory}</span>
+                    <span className="meta-text">
+                      {task.imported ? `${task.suite} · ${taskCategory}` : taskCategory}
+                    </span>
                     {task.custom && (
                       <button
                         className="tiny-button danger"
@@ -729,7 +727,7 @@ export default function App() {
                           void deleteCustomTask(task);
                         }}
                       >
-                        delete
+                        Delete
                       </button>
                     )}
                   </div>
@@ -740,9 +738,12 @@ export default function App() {
               <div className="empty-note">No tasks match this filter.</div>
             )}
           </div>
-          {Object.keys(tiers).length > 0 && (
+          {config && (
             <div className="sidebar-foot muted small">
-              Tiers: {Object.entries(tiers).map(([name, ids]) => `${name} (${ids.length})`).join(', ')}
+              {config.limits.runs_per_hour_per_ip} runs/hour {'·'} {config.limits.max_concurrent_runs} concurrent
+              {Object.keys(tiers).length > 0
+                ? ` · Tiers: ${Object.entries(tiers).map(([name, ids]) => `${name} (${ids.length})`).join(', ')}`
+                : ''}
             </div>
           )}
         </aside>
@@ -750,7 +751,7 @@ export default function App() {
         <main className="main-panel">
           <nav className="main-tabs">
             <button className={tab === 'run' ? 'main-tab active' : 'main-tab'} onClick={() => setTab('run')}>
-              Run & inspect
+              Run & Inspect
             </button>
             <button
               className={tab === 'history' ? 'main-tab active' : 'main-tab'}
@@ -759,7 +760,7 @@ export default function App() {
                 void refreshRuns();
               }}
             >
-              History ({runs.length})
+              History <span className="tab-count">{runs.length}</span>
             </button>
             <button
               className={tab === 'compare' ? 'main-tab active' : 'main-tab'}
@@ -774,13 +775,13 @@ export default function App() {
               className={tab === 'agents' ? 'main-tab active' : 'main-tab'}
               onClick={() => setTab('agents')}
             >
-              Agents ({agents.length})
+              Agents <span className="tab-count">{agents.length}</span>
             </button>
             <button
               className={tab === 'suites' ? 'main-tab active' : 'main-tab'}
               onClick={() => setTab('suites')}
             >
-              Suites ({suites.length})
+              Suites <span className="tab-count">{suites.length}</span>
             </button>
             <button
               className={tab === 'batch' ? 'main-tab active' : 'main-tab'}
@@ -789,7 +790,7 @@ export default function App() {
                 void refreshBatches();
               }}
             >
-              Batch ({batches.length})
+              Batch <span className="tab-count">{batches.length}</span>
             </button>
           </nav>
 
@@ -801,33 +802,36 @@ export default function App() {
                     <div>
                       <div className="eyebrow">
                         {selectedTask.custom
-                          ? 'Custom task'
-                          : `${selectedSuite?.name || selectedTask.suite} task`}
+                          ? 'Custom Task'
+                          : `${selectedSuite?.name || selectedTask.suite} Task`}
                       </div>
-                      <h2>{selectedTask.id}</h2>
+                      <h2 className="mono">{selectedTask.id}</h2>
                       <div className="meta-line">
-                        <span>suite: {selectedTask.suite || 'custom'}</span>
-                        <span>category: {String(selectedTask.metadata?.category || 'other')}</span>
+                        <span>Suite <strong>{selectedTask.suite || 'custom'}</strong></span>
+                        <span>Category <strong>{String(selectedTask.metadata?.category || 'other')}</strong></span>
                         {selectedTask.metadata?.public_sample !== undefined && (
                           <span>
-                            split: {selectedTask.metadata?.public_sample === true ? 'showcase' : 'held-out'}
+                            Split{' '}
+                            <strong>
+                              {selectedTask.metadata?.public_sample === true ? 'Showcase' : 'Held-out'}
+                            </strong>
                           </span>
                         )}
                         {selectedTask.tier_tags.length > 0 && (
-                          <span>tiers: {selectedTask.tier_tags.join(', ')}</span>
+                          <span>Tiers <strong>{selectedTask.tier_tags.join(', ')}</strong></span>
                         )}
                       </div>
                     </div>
                     <div className="expected-box">
-                      <span className="muted small">Expected checks</span>
+                      <span className="muted small">Expected Checks</span>
                       <ExpectedChips task={selectedTask} />
                     </div>
                   </div>
                   <PromptBlock task={selectedTask} />
 
-                  <div className="run-controls">
-                    <label className="inline-label">
-                      <span>agent</span>
+                  <div className="run-config">
+                    <label className="run-field">
+                      <span>Agent</span>
                       <select
                         value={selectedAgent?.id || ''}
                         onChange={(event) => setSelectedAgentId(event.target.value)}
@@ -841,25 +845,28 @@ export default function App() {
                         ))}
                       </select>
                     </label>
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={judgeActive}
-                        disabled={!judgeAvailable}
-                        onChange={(event) => setJudgeEnabled(event.target.checked)}
-                      />
-                      <span>
-                        LLM judge
-                        {config && !config.judge_available
-                          ? ' (server key missing)'
-                          : judgeAvailable
-                            ? ' (suite rubric)'
-                            : ' (suite has no judge)'}
+                    <label className="run-field">
+                      <span>Scoring</span>
+                      <span className="checkbox-inline">
+                        <input
+                          type="checkbox"
+                          checked={judgeActive}
+                          disabled={!judgeAvailable}
+                          onChange={(event) => setJudgeEnabled(event.target.checked)}
+                        />
+                        <span>
+                          LLM Judge
+                          {config && !config.judge_available
+                            ? ' (server key missing)'
+                            : judgeAvailable
+                              ? ' (suite rubric)'
+                              : ' (suite has no judge)'}
+                        </span>
                       </span>
                     </label>
                     {judgeActive && (
-                      <label className="inline-label">
-                        <span>threshold</span>
+                      <label className="run-field run-field-threshold">
+                        <span>Threshold</span>
                         <input
                           className="threshold-input"
                           type="number"
@@ -871,31 +878,77 @@ export default function App() {
                         />
                       </label>
                     )}
-                    <input
-                      className="label-input"
-                      value={runLabel}
-                      onChange={(event) => setRunLabel(event.target.value)}
-                      placeholder="Run label (optional, e.g. prompt-v2)"
-                    />
+                    <label className="run-field run-field-grow">
+                      <span>Run Label</span>
+                      <input
+                        className="label-input"
+                        value={runLabel}
+                        onChange={(event) => setRunLabel(event.target.value)}
+                        placeholder="Optional label (e.g. prompt-v2)"
+                      />
+                    </label>
                     <button
                       className="primary-button run-button"
                       onClick={() => void runSelectedTask()}
                       disabled={running || inspecting || !selectedAgent}
                     >
-                      {running ? 'Running live…' : 'Run task live'}
+                      {running ? 'Running...' : 'Run Task'}
                     </button>
                   </div>
                   {config && (
                     <div className="muted small">
                       {selectedAgent
-                        ? `POSTs task JSON to ${selectedAgent.base_url} (${selectedAgent.stream ? 'SSE stream' : 'JSON response'}) and scores the response with declarative checks${judgeAvailable ? ' plus the suite judge rubric' : ''}.`
-                        : 'Connect an agent in the Agents tab, then run tasks against your imported suites.'}
+                        ? `Sends task JSON to ${selectedAgent.base_url} (${selectedAgent.stream ? 'SSE stream' : 'JSON response'}) and scores the response with declarative checks${judgeAvailable ? ' plus the suite judge rubric' : ''}.`
+                        : 'Connect an agent in the Agents tab to run tasks from your imported suites.'}
                     </div>
                   )}
                 </section>
+              ) : tasks.length === 0 ? (
+                <div className="panel empty-panel onboarding">
+                  <div className="onboarding-head">
+                    <div className="eyebrow">Get Started</div>
+                    <h2>Evaluate your first agent in three steps</h2>
+                    <p className="muted">
+                      Connect an HTTP agent, import a suite, then run a task live and inspect the trace,
+                      deterministic checks, and judge rubric.
+                    </p>
+                  </div>
+                  <div className="onboarding-steps">
+                    <div className="onboarding-step">
+                      <span className="step-number">1</span>
+                      <h3>Connect an Agent</h3>
+                      <p className="muted small">
+                        Add an endpoint URL and API key, then choose JSON or SSE streaming.
+                      </p>
+                      <button className="primary-button compact" onClick={() => setTab('agents')}>
+                        Open Agents
+                      </button>
+                    </div>
+                    <div className="onboarding-step">
+                      <span className="step-number">2</span>
+                      <h3>Import a Suite</h3>
+                      <p className="muted small">
+                        Upload suite JSON with tasks, declarative checks, tiers, and an optional judge rubric.
+                      </p>
+                      <button className="primary-button compact" onClick={() => setTab('suites')}>
+                        Open Suites
+                      </button>
+                    </div>
+                    <div className="onboarding-step">
+                      <span className="step-number">3</span>
+                      <h3>Run &amp; Inspect</h3>
+                      <p className="muted small">
+                        Run a task live, inspect traces, metrics and judge scores, then compare versions.
+                      </p>
+                      <button className="secondary-button compact" onClick={() => setTab('suites')}>
+                        View Suites
+                      </button>
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <div className="panel empty-panel">
-                  <p>Select a task from the sidebar or add a custom task.</p>
+                  <p>Select a task from the sidebar or create a custom task.</p>
                 </div>
               )}
 
@@ -916,7 +969,7 @@ export default function App() {
               {inspecting && (
                 <div className="panel running-panel">
                   <div className="spinner" />
-                  <strong>Loading saved run…</strong>
+                  <strong>Loading saved run...</strong>
                 </div>
               )}
 
@@ -924,7 +977,7 @@ export default function App() {
 
               {!currentRun && !running && !inspecting && selectedTask && (
                 <div className="panel empty-panel">
-                  <h3>Ready to evaluate {selectedTask.id}</h3>
+                  <h3>Ready to Evaluate {selectedTask.id}</h3>
                   <p className="muted">
                     Run it live to capture a Verdict trace, deterministic checks, and judge rubric for this task.
                   </p>
@@ -936,13 +989,13 @@ export default function App() {
           {tab === 'history' && (
             <section className="panel">
               <div className="panel-heading">
-                <h3>Saved runs</h3>
+                <h3>Saved Runs</h3>
                 <button className="secondary-button compact" onClick={() => void refreshRuns()}>
                   Refresh
                 </button>
               </div>
               {runs.length === 0 ? (
-                <div className="empty-note">No runs yet. Run a task to save the first one.</div>
+                <div className="empty-note">No runs yet. Run a task to save the first result.</div>
               ) : (
                 <div className="history-list">
                   {runs.map((run) => (
@@ -950,18 +1003,18 @@ export default function App() {
                       <div className="history-main">
                         <div className="history-top">
                           <span className={`pill ${run.summary?.passed ? 'pill-pass' : 'pill-fail'}`}>
-                            {run.summary?.passed ? 'pass' : 'fail'}
+                            {run.summary?.passed ? 'Pass' : 'Fail'}
                           </span>
                           <strong>{run.label}</strong>
-                          <span className="chip">{run.task_id}</span>
-                          {run.task_suite && <span className="chip">{run.task_suite}</span>}
-                          {run.batch_id && <span className="chip">batch</span>}
-                          <span className="chip">{run.agent_name || run.agent_id || 'agent'}</span>
+                          <span className="chip mono">{run.task_id}</span>
+                          {run.task_suite && <span className="meta-text">{run.task_suite}</span>}
+                          {run.batch_id && <span className="badge badge-accent">Batch</span>}
+                          <span className="meta-text">{run.agent_name || run.agent_id || 'agent'}</span>
                         </div>
                         <div className="meta-line">
                           <span>{formatDate(run.created_at)}</span>
-                          <span>deterministic {run.summary?.deterministic_passed_count}/{run.summary?.deterministic_total}</span>
-                          {run.judge && <span>judge {formatScore(run.summary?.judge_score_5)}</span>}
+                          <span>Deterministic {run.summary?.deterministic_passed_count}/{run.summary?.deterministic_total}</span>
+                          {run.judge && <span>Judge {formatScore(run.summary?.judge_score_5)}</span>}
                           <span>{formatMs(run.summary?.latency_ms)}</span>
                         </div>
                         <div className="history-prompt">{run.task_prompt}</div>

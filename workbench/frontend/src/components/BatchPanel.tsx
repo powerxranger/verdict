@@ -7,6 +7,10 @@ function statusPillClass(status: string): string {
   return 'pill pill-neutral';
 }
 
+function statusLabel(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
 function formatCost(value?: number | null): string {
   if (typeof value !== 'number') return '—';
   return `$${value.toFixed(4)}`;
@@ -46,23 +50,23 @@ export function BatchPanel({
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <div className="eyebrow">Batch run</div>
+              <div className="eyebrow">Batch Run</div>
               <h3>{selectedBatch.label}</h3>
               <div className="meta-line">
-                <span>suite: {selectedBatch.suite_name}</span>
-                <span>agent: {selectedBatch.agent_name}</span>
-                <span>{selectedBatch.judge ? 'judge on' : 'deterministic only'}</span>
+                <span>Suite <strong>{selectedBatch.suite_name}</strong></span>
+                <span>Agent <strong>{selectedBatch.agent_name}</strong></span>
+                <span>{selectedBatch.judge ? 'Judge Enabled' : 'Deterministic Only'}</span>
                 {selectedBatch.created_at && <span>{formatDate(selectedBatch.created_at)}</span>}
               </div>
             </div>
             <div className="agent-actions">
-              <span className={statusPillClass(selectedBatch.status)}>{selectedBatch.status}</span>
+              <span className={statusPillClass(selectedBatch.status)}>{statusLabel(selectedBatch.status)}</span>
               {active && (
                 <button
                   className="secondary-button compact danger"
                   onClick={() => void onCancel(selectedBatch.id)}
                 >
-                  Cancel batch
+                  Cancel Batch
                 </button>
               )}
               {!active && (
@@ -70,7 +74,7 @@ export function BatchPanel({
                   className="secondary-button compact danger"
                   onClick={() => void onDelete(selectedBatch.id)}
                 >
-                  Delete record
+                  Delete Record
                 </button>
               )}
             </div>
@@ -84,9 +88,9 @@ export function BatchPanel({
               />
             </div>
             <div className="muted small">
-              {selectedBatch.completed} / {selectedBatch.total} tasks ({pct}%)
+              {selectedBatch.completed} of {selectedBatch.total} tasks ({pct}%)
               {selectedBatch.current_task_id ? ` · running ${selectedBatch.current_task_id}…` : ''}
-              {selectedBatch.cancel_requested && active ? ' · cancellation requested' : ''}
+              {selectedBatch.cancel_requested && active ? ' · Cancellation requested' : ''}
             </div>
           </div>
 
@@ -105,19 +109,19 @@ export function BatchPanel({
               </span>
             </div>
             <div className="summary-card">
-              <span className="muted small">Judge avg</span>
+              <span className="muted small">Judge Average</span>
               <strong>{formatScore(selectedBatch.summary.judge_avg_5)}</strong>
-              <span className="muted small">mean rubric score / 5</span>
+              <span className="muted small">Mean rubric score out of 5</span>
             </div>
             <div className="summary-card">
-              <span className="muted small">Total latency</span>
+              <span className="muted small">Total Latency</span>
               <strong>{formatMs(selectedBatch.summary.latency_ms_total)}</strong>
-              <span className="muted small">sum across runs</span>
+              <span className="muted small">Sum across all runs</span>
             </div>
             <div className="summary-card">
-              <span className="muted small">Total cost</span>
+              <span className="muted small">Total Cost</span>
               <strong>{formatCost(selectedBatch.summary.cost_usd_total)}</strong>
-              <span className="muted small">reported by agent</span>
+              <span className="muted small">Reported by agent</span>
             </div>
           </div>
 
@@ -127,20 +131,20 @@ export function BatchPanel({
                 <div className="batch-result-main">
                   <div className="history-top">
                     <span className={`pill ${item.passed ? 'pill-pass' : 'pill-fail'}`}>
-                      {item.passed ? 'pass' : 'fail'}
+                      {item.passed ? 'Pass' : 'Fail'}
                     </span>
                     <strong>{item.task_id}</strong>
                     {item.failed_metrics.length > 0 && (
-                      <span className="chip">failed: {item.failed_metrics.join(', ')}</span>
+                      <span className="chip">Failed: {item.failed_metrics.join(', ')}</span>
                     )}
-                    {item.error && <span className="chip">error</span>}
+                    {item.error && <span className="chip">Error</span>}
                   </div>
                   <div className="meta-line">
                     <span>
-                      deterministic {item.deterministic_passed_count}/{item.deterministic_total}
+                      Deterministic {item.deterministic_passed_count}/{item.deterministic_total}
                     </span>
                     {item.judge_score_5 != null && (
-                      <span>judge {formatScore(item.judge_score_5)}</span>
+                      <span>Judge {formatScore(item.judge_score_5)}</span>
                     )}
                     <span>{formatMs(item.latency_ms)}</span>
                   </div>
@@ -168,7 +172,7 @@ export function BatchPanel({
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <h3>Batch runs</h3>
+            <h3>Batch Runs</h3>
             <p className="muted small">
               Batches execute tasks sequentially against the selected agent, save one run per task,
               and score each task with the suite's checks and optional judge rubric. Start a batch
@@ -181,7 +185,7 @@ export function BatchPanel({
         </div>
         {batches.length === 0 ? (
           <div className="empty-note">
-            No batch runs yet. Import a suite in the Suites tab and click Run smoke or Run all.
+            No batch runs yet. Import a suite in the Suites tab and click Run Smoke or Run All.
           </div>
         ) : (
           <div className="history-list">
@@ -192,7 +196,7 @@ export function BatchPanel({
               >
                 <div className="history-main">
                   <div className="history-top">
-                    <span className={statusPillClass(batch.status)}>{batch.status}</span>
+                    <span className={statusPillClass(batch.status)}>{statusLabel(batch.status)}</span>
                     <strong>{batch.label}</strong>
                     <span className="chip">{batch.suite_name}</span>
                     <span className="chip">{batch.agent_name}</span>
@@ -202,13 +206,13 @@ export function BatchPanel({
                       {batch.completed}/{batch.total} tasks
                     </span>
                     <span>
-                      passed {batch.summary.passed}
+                      Passed {batch.summary.passed}
                       {batch.summary.completed > 0
                         ? ` (${Math.round((batch.summary.pass_rate || 0) * 100)}%)`
                         : ''}
                     </span>
                     {batch.summary.judge_avg_5 != null && (
-                      <span>judge {formatScore(batch.summary.judge_avg_5)}</span>
+                      <span>Judge {formatScore(batch.summary.judge_avg_5)}</span>
                     )}
                     {batch.created_at && <span>{formatDate(batch.created_at)}</span>}
                   </div>
