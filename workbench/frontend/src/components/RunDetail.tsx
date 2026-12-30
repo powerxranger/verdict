@@ -175,7 +175,7 @@ export function RunDetail({ run }: { run: RunRecord }) {
   const judgeRationales = summary.judge_rationales || {};
 
   return (
-    <div className="run-detail">
+    <div className={`run-detail ${summary.passed ? 'run-detail-pass' : 'run-detail-fail'}`}>
       <div className="run-detail-header">
         <div>
           <div className="eyebrow">Run Result</div>
@@ -281,20 +281,27 @@ export function RunDetail({ run }: { run: RunRecord }) {
                 </div>
                 {Object.keys(judgeCriteria).length > 0 && (
                   <div className="criteria-list">
-                    {Object.entries(judgeCriteria).map(([name, score]) => (
-                      <div key={name} className="criteria-row">
-                        <div className="criteria-row-head">
-                          <span>{prettyLabel(name)}</span>
-                          <strong>{score}/5</strong>
+                    {Object.entries(judgeCriteria).map(([name, score]) => {
+                      const numeric = Number(score);
+                      const tone =
+                        Number.isFinite(numeric) && numeric < 3.5
+                          ? 'criteria-row-low'
+                          : 'criteria-row-ok';
+                      return (
+                        <div key={name} className={`criteria-row ${tone}`}>
+                          <div className="criteria-row-head">
+                            <span>{prettyLabel(name)}</span>
+                            <strong>{score}/5</strong>
+                          </div>
+                          <div className="criteria-bar">
+                            <div style={{ width: `${(Number(score) / 5) * 100}%` }} />
+                          </div>
+                          {judgeRationales[name] && (
+                            <div className="criteria-note">{judgeRationales[name]}</div>
+                          )}
                         </div>
-                        <div className="criteria-bar">
-                          <div style={{ width: `${(Number(score) / 5) * 100}%` }} />
-                        </div>
-                        {judgeRationales[name] && (
-                          <div className="criteria-note">{judgeRationales[name]}</div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
                 {judgeMetrics.length > 0 && (

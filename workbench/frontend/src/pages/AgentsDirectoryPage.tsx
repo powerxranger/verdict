@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AgentInfo } from '../types';
 import { formatDate, formatScore } from '../format';
+import { AgentMonogram } from '../components/AgentMonogram';
 
 type SortKey = 'default' | 'name' | 'pass_rate' | 'judge' | 'runs' | 'last_run';
 type TransportFilter = 'all' | 'sse' | 'json';
@@ -202,27 +203,34 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
               {visibleAgents.map((agent) => (
                 <article key={agent.id} className="panel directory-row">
                   <div className="directory-main">
-                    <div className="directory-title-row">
-                      <h2>
-                        <Link to={`/agents/${agent.id}`}>{agent.name}</Link>
-                      </h2>
-                      <span className="badge">{agent.stream ? 'SSE' : 'JSON'}</span>
-                      {agent.has_auth && <span className="badge">Auth</span>}
+                    <div className="directory-identity">
+                      <AgentMonogram agent={agent} size="md" />
+                      <div className="directory-identity-text">
+                        <div className="directory-title-row">
+                          <h2>
+                            <Link to={`/agents/${agent.id}`}>{agent.name}</Link>
+                          </h2>
+                          <span className="badge">{agent.stream ? 'SSE' : 'JSON'}</span>
+                          {agent.has_auth && <span className="badge">Auth</span>}
+                        </div>
+                        {agent.description && (
+                          <p className="directory-desc">{agent.description}</p>
+                        )}
+                        <div className="directory-url mono" title={agent.base_url}>
+                          {agent.base_url}
+                        </div>
+                        {agent.website_url && (
+                          <a
+                            className="inline-site-link"
+                            href={agent.website_url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Visit website {'\u2197'}
+                          </a>
+                        )}
+                      </div>
                     </div>
-                    {agent.description && <p className="directory-desc">{agent.description}</p>}
-                    <div className="directory-url mono" title={agent.base_url}>
-                      {agent.base_url}
-                    </div>
-                    {agent.website_url && (
-                      <a
-                        className="inline-site-link"
-                        href={agent.website_url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Visit website {'\u2197'}
-                      </a>
-                    )}
                   </div>
                   <div className="directory-stats">
                     <div>
@@ -237,17 +245,37 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
                       <span>Runs</span>
                       <strong>{agent.run_count ?? 0}</strong>
                     </div>
-                    <div>
+                    <div className="stat-highlight">
                       <span>Pass Rate</span>
                       <strong>
                         {agent.pass_rate != null
                           ? `${Math.round(agent.pass_rate * 100)}%`
                           : '\u2014'}
                       </strong>
+                      {agent.pass_rate != null && (
+                        <span className="stat-meter" aria-hidden="true">
+                          <span
+                            style={{
+                              width: `${Math.round(agent.pass_rate * 100)}%`,
+                              background: 'var(--good)',
+                            }}
+                          />
+                        </span>
+                      )}
                     </div>
-                    <div>
+                    <div className="stat-highlight">
                       <span>Judge Avg</span>
                       <strong>{formatScore(agent.judge_avg_5)}</strong>
+                      {agent.judge_avg_5 != null && (
+                        <span className="stat-meter" aria-hidden="true">
+                          <span
+                            style={{
+                              width: `${Math.min(100, (agent.judge_avg_5 / 5) * 100)}%`,
+                              background: 'var(--rust)',
+                            }}
+                          />
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="directory-foot">

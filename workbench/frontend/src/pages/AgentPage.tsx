@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
 import {
   Link,
   Navigate,
@@ -13,6 +14,8 @@ import { forgetOwnerToken, workbenchApi } from '../api';
 import type { AgentInfo, AgentTestResponse, ConfigResponse } from '../types';
 import { AgentEditModal } from '../components/AgentEditModal';
 import { OwnerTokenModal } from '../components/OwnerTokenModal';
+import { AgentMonogram } from '../components/AgentMonogram';
+import { agentIdentity } from '../agentIdentity';
 import { errorMessage } from '../utils';
 import { AgentTasksTab } from './AgentTasksTab';
 import { AgentRunTab } from './AgentRunTab';
@@ -118,8 +121,14 @@ export function AgentPage({
     rest === '/compare' ||
     rest.startsWith('/compare/');
 
+  const identity = agentIdentity(agent);
+  const identityStyle = {
+    '--agent-accent': identity.color,
+    '--agent-soft': identity.soft,
+  } as CSSProperties;
+
   return (
-    <div className="agent-page">
+    <div className="agent-page" style={identityStyle}>
       {ownerTokenNotice && (
         <section className="panel owner-token-banner">
           <div className="owner-token-copy">
@@ -151,17 +160,22 @@ export function AgentPage({
           <Link to="/agents" className="back-link">
             {'\u2190'} All Agents
           </Link>
-          <h1>{agent.name}</h1>
-          <div className="agent-header-sub">
-            <span className="mono" title={agent.base_url}>
-              {agent.base_url}
-            </span>
-            <span>
-              {agent.stream ? 'SSE' : 'JSON'}
-              {agent.has_auth ? ' \u00b7 Auth' : ''} {'\u00b7'} {agent.suite_count ?? 0} suite
-              {(agent.suite_count ?? 0) === 1 ? '' : 's'} {'\u00b7'} {agent.task_count ?? 0} tasks{' '}
-              {'\u00b7'} {agent.run_count ?? 0} runs
-            </span>
+          <div className="agent-header-identity">
+            <AgentMonogram agent={agent} size="lg" />
+            <div>
+              <h1>{agent.name}</h1>
+              <div className="agent-header-sub">
+                <span className="mono" title={agent.base_url}>
+                  {agent.base_url}
+                </span>
+                <span>
+                  {agent.stream ? 'SSE' : 'JSON'}
+                  {agent.has_auth ? ' \u00b7 Auth' : ''} {'\u00b7'} {agent.suite_count ?? 0} suite
+                  {(agent.suite_count ?? 0) === 1 ? '' : 's'} {'\u00b7'} {agent.task_count ?? 0}{' '}
+                  tasks {'\u00b7'} {agent.run_count ?? 0} runs
+                </span>
+              </div>
+            </div>
           </div>
         </div>
         <div className="agent-actions">

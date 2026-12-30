@@ -31,6 +31,9 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
     };
   }, [agent.id]);
 
+  const passPct = agent.pass_rate != null ? Math.round(agent.pass_rate * 100) : null;
+  const judgeValue = agent.judge_avg_5 != null ? agent.judge_avg_5.toFixed(2) : null;
+
   return (
     <div className="agent-tab-stack">
       {error && <div className="error-box">{error}</div>}
@@ -65,32 +68,63 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
           </div>
         </div>
 
-        <div className="overview-stats">
-          <div>
-            <span>Suites</span>
-            <strong>{agent.suite_count ?? 0}</strong>
+        <div className="scorecard">
+          <div className="scorecard-main">
+            <div className="score-block">
+              <span className="score-label">Pass Rate</span>
+              <div className="score-value-row">
+                <strong className="score-big">{passPct != null ? `${passPct}%` : '—'}</strong>
+                <span className="score-sub">
+                  {agent.run_count != null
+                    ? `${agent.passed_runs ?? 0} of ${agent.run_count} runs passed`
+                    : 'No runs yet'}
+                </span>
+              </div>
+              <div className="score-meter" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${passPct ?? 0}%`,
+                    background: 'var(--good)',
+                  }}
+                />
+              </div>
+            </div>
+            <div className="score-block">
+              <span className="score-label">Judge Avg</span>
+              <div className="score-value-row">
+                <strong className="score-big score-big-rust">
+                  {judgeValue ?? '—'}
+                </strong>
+                {judgeValue && <span className="score-scale">/ 5</span>}
+                <span className="score-sub">across judged runs</span>
+              </div>
+              <div className="score-meter" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${agent.judge_avg_5 != null ? Math.min(100, (agent.judge_avg_5 / 5) * 100) : 0}%`,
+                    background: 'var(--rust)',
+                  }}
+                />
+              </div>
+            </div>
           </div>
-          <div>
-            <span>Tasks</span>
-            <strong>{agent.task_count ?? 0}</strong>
-          </div>
-          <div>
-            <span>Runs</span>
-            <strong>{agent.run_count ?? 0}</strong>
-          </div>
-          <div>
-            <span>Pass Rate</span>
-            <strong>
-              {agent.pass_rate != null ? `${Math.round(agent.pass_rate * 100)}%` : '—'}
-            </strong>
-          </div>
-          <div>
-            <span>Judge Avg</span>
-            <strong>{formatScore(agent.judge_avg_5)}</strong>
-          </div>
-          <div>
-            <span>Last Run</span>
-            <strong>{agent.last_run_at ? formatDate(agent.last_run_at) : '—'}</strong>
+          <div className="scorecard-facts">
+            <div>
+              <span>Suites</span>
+              <strong>{agent.suite_count ?? 0}</strong>
+            </div>
+            <div>
+              <span>Tasks</span>
+              <strong>{agent.task_count ?? 0}</strong>
+            </div>
+            <div>
+              <span>Runs</span>
+              <strong>{agent.run_count ?? 0}</strong>
+            </div>
+            <div>
+              <span>Last Run</span>
+              <strong>{agent.last_run_at ? formatDate(agent.last_run_at) : '—'}</strong>
+            </div>
           </div>
         </div>
       </section>

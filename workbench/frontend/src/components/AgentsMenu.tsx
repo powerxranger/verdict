@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { AgentInfo } from '../types';
+import { AgentMonogram } from './AgentMonogram';
 
 export function AgentsMenu({ agents }: { agents: AgentInfo[] }) {
   const location = useLocation();
@@ -108,7 +109,10 @@ export function AgentsMenu({ agents }: { agents: AgentInfo[] }) {
                   className="agents-menu-item"
                   onClick={() => setOpen(false)}
                 >
-                  <span className="agents-menu-name">{agent.name}</span>
+                  <span className="agents-menu-agent">
+                    <AgentMonogram agent={agent} size="sm" />
+                    <span className="agents-menu-name">{agent.name}</span>
+                  </span>
                   <span className="agents-menu-meta">
                     {agent.pass_rate != null
                       ? `${Math.round(agent.pass_rate * 100)}% pass`

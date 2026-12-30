@@ -136,7 +136,9 @@ export default function App() {
         <Routes>
           <Route
             path="/"
-            element={<HomePage config={config} onAgentsChanged={refreshAgents} />}
+            element={
+              <HomePage config={config} agents={agents} onAgentsChanged={refreshAgents} />
+            }
           />
           <Route path="/agents" element={<AgentsDirectoryPage agents={agents} />} />
           <Route path="/methodology" element={<MethodologyPage />} />

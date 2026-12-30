@@ -120,7 +120,10 @@ export function BatchPanel({
 
           <div className="batch-results">
             {selectedBatch.results.map((item) => (
-              <div key={`${item.task_id}-${item.run_id || 'error'}`} className="batch-result-row">
+              <div
+                key={`${item.task_id}-${item.run_id || 'error'}`}
+                className={`batch-result-row ${item.passed ? 'batch-result-pass' : 'batch-result-fail'}`}
+              >
                 <div className="batch-result-main">
                   <div className="history-top">
                     <span className={`pill ${item.passed ? 'pill-pass' : 'pill-fail'}`}>

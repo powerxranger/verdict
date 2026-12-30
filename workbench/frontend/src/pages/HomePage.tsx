@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { rememberOwnerToken, workbenchApi } from '../api';
-import type { ConfigResponse } from '../types';
+import type { AgentInfo, ConfigResponse } from '../types';
+import { AgentMonogram } from '../components/AgentMonogram';
 import { errorMessage } from '../utils';
 
 export function HomePage({
   config,
+  agents,
   onAgentsChanged,
 }: {
   config: ConfigResponse | null;
+  agents: AgentInfo[];
   onAgentsChanged: () => Promise<void>;
 }) {
   const navigate = useNavigate();
@@ -237,6 +240,25 @@ export function HomePage({
           </div>
         </div>
       </section>
+
+      {agents.length > 0 && (
+        <section className="connector-registry" aria-label="Public agents">
+          <span className="connector-registry-label">On the public registry</span>
+          <div className="connector-registry-list">
+            {agents.map((agent) => (
+              <Link key={agent.id} to={`/agents/${agent.id}`} className="registry-chip">
+                <AgentMonogram agent={agent} size="sm" />
+                <span className="registry-chip-name">{agent.name}</span>
+                <span className="registry-chip-meta">
+                  {agent.pass_rate != null
+                    ? `${Math.round(agent.pass_rate * 100)}% pass`
+                    : 'No runs'}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="connector-steps" aria-label="How Verdict works">
         <ol className="connector-step-list">
