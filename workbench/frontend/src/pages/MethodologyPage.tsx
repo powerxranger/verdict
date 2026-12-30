@@ -133,8 +133,9 @@ Accept: text/event-stream
               progress, cancellation, and per-task results persisted to Postgres.
             </li>
             <li>
-              <strong>Compare:</strong> pick two runs as baseline and candidate to get per-metric
-              deltas, regressions, improvements, and failed-metric changes for the same task.
+              <strong>Compare:</strong> pick two runs as baseline and candidate (or open a compare
+              deep link) to get per-metric deltas, regressions, improvements, and failed-metric
+              changes for the same task; the comparison updates automatically.
             </li>
           </ul>
         </section>

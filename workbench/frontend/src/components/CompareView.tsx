@@ -24,7 +24,7 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
   const [result, setResult] = useState<CompareResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const autoCompared = useRef(false);
+  const autoPair = useRef('');
 
   useEffect(() => {
     if (runs.length === 0) return;
@@ -92,14 +92,15 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
     }
   };
 
+  const pairKey = canCompare ? `${baselineId}|${candidateId}` : '';
+
   useEffect(() => {
-    if (autoCompared.current) return;
-    if (!baselineParam || !candidateParam || baselineParam === candidateParam) return;
-    if (!validIds.has(baselineParam) || !validIds.has(candidateParam)) return;
-    autoCompared.current = true;
+    if (!pairKey) return;
+    if (autoPair.current === pairKey) return;
+    autoPair.current = pairKey;
     void handleCompare();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baselineParam, candidateParam, runs]);
+  }, [pairKey]);
 
   if (runs.length < 2) {
     return (
@@ -119,7 +120,7 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
     <div className="compare-view">
       <section className="panel">
         <h3>Compare Two Runs</h3>
-        <p className="muted small">Pick two runs to compare.</p>
+        <p className="muted small">Pick two runs {'\u2014'} the comparison updates automatically.</p>
         <div className="compare-controls">
           <label>
             <span>Baseline</span>
@@ -148,6 +149,12 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
         {!canCompare && <div className="empty-note">Choose two different runs.</div>}
         {error && <div className="error-box">{error}</div>}
       </section>
+
+      {loading && !result && !error && (
+        <div className="panel empty-panel">
+          <p className="muted">Comparing runs?</p>
+        </div>
+      )}
 
       {result && report && (
         <>

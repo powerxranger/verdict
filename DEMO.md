@@ -14,7 +14,8 @@
 
 ## The product concept
 
-- **Two agents, one platform:** the live registry shows **Roamly AI** (LLM, streaming, billable travel planner) and **Recipe Agent** (deterministic, fast, free). Two completely different agents running through the same contract, same checks engine, same judge, same batches and comparisons — that is the agent-agnostic proof. Support Agent and Study Agent are ready-to-add extras if the interviewer asks to add another agent live.
+- **Two agents, one platform:** the live registry shows **Roamly AI** (LLM, streaming, billable travel planner) and **Recipe Agent** (deterministic, fast, free). Two completely different agents running through the same contract, checks engine, judge, batches and comparisons — that is the agent-agnostic proof. Support Agent and Study Agent are ready-to-add extras if the interviewer asks to add another agent live.
+- **Four-tab loop, not a dashboard:** each agent workspace is built around **Overview · Tasks · Runs · Batches**. Clicking a task opens a focused **Run & Inspect** workspace (task sidebar + compact run bar + result-first view). **Runs** holds both history and comparisons behind a **History | Compare** toggle, and comparisons update automatically for the selected pair.
 - **Public by default:** every agent workspace and its eval results — tasks, runs, pass rate, judge scores, batches, comparisons — are public. `/agents` is the public registry; individual agents are linked directly in the top navbar; `/methodology` documents the contract, checks, judge, and metrics.
 - **Owner-only management (no admin account):** publishing an agent returns a one-time **owner token** (saved in that browser and shown once). The owner token is the only key that can edit/delete that agent, import suites, add tasks, delete runs, run batches, or enable the judge for it. Owners can re-enter the token on another device via **Owner Token** on the agent page. There is no global admin/superuser.
 - **Public reads + judge-free runs:** anyone can browse everything and run single tasks without judge scoring within rate limits. Judge-scored single runs, batches, and all mutations require the agent's owner token. Hourly rate limits apply to everyone; only the one-active-run / one-active-batch concurrency gates sit on top.
@@ -44,16 +45,19 @@
 - Public results, hashed owner tokens, encrypted agent keys, no admin account, and gateway-error retries explained in one place.
 
 ### 4. Roamly public workspace (`/agents/roamly-ai`)
-- **Overview:** description, **Visit Website ↗** to the live Roamly app, public stats (1 suite · 47 tasks · 51 runs · 61% · judge 3.49), latest runs, latest batches.
-- **Tasks:** `roamly-travel` suite (47 tasks, judge rubric), task library with search/filter. Click a task to open it in **Run & Inspect**.
-- **Run & Inspect:** as a public visitor the judge checkbox is disabled with an **(owner)** hint — run a task judge-free for free. Click **Owner Token** on the agent page, paste Roamly's owner token, and judge, Edit, Batch, and Delete unlock. SSE trace (`router → flights/hotels/weather/itinerary`), deterministic checks, judge rubric, generic Response viewer.
-- **Runs / Compare / Batch:** agent-scoped history with export JSON; compare any two runs (deep links like `/agents/roamly-ai/compare?baseline=<run>&candidate=<run>` auto-run); full 47-task batch **28/47 passed (59.6%), judge avg 3.49** plus a smoke batch.
+- **Four tabs:** `Overview · Tasks · Runs · Batches`.
+- **Overview:** description, **Visit Website ↗** to the live Roamly app, public stats (1 suite · 47 tasks · 51 runs · 61% · judge 3.49), **Run a Task** CTA, latest runs, latest batches.
+- **Tasks:** `roamly-travel` suite (47 tasks, judge rubric), task library with search/filter. Clicking any task opens the focused **Run & Inspect** workspace with Tasks still highlighted; **All Tasks** (and the sidebar on desktop) takes you back to the library.
+- **Run & Inspect:** task sidebar + task prompt + a compact run bar (Agent · Judge · Run Label · Run Task). As a public visitor the judge checkbox is disabled with an **(owner)** hint — run a task judge-free for free. Click **Owner Token** on the agent page, paste Roamly's owner token, and judge, Edit, Batch, and Delete unlock. After a run: result-first view with **Run Result** header (Pass/Fail · Deterministic checks · Judge · latency · cost · Compare · Export JSON), and `Metrics & Judge | Trace | Response` sub-tabs — SSE trace (`router → flights/hotels/weather/itinerary`), deterministic checks, judge rubric, generic response viewer.
+- **Runs:** header stats (`51 total · 31 passed (61%) · Judge avg 3.49 / 5`), **History | Compare** toggle. History rows have **Inspect**, **Compare**, and (owner only) **Delete**. Compare auto-runs for the selected pair and updates as you change Baseline/Candidate; deep links like `/agents/roamly-ai/compare?baseline=<run>&candidate=<run>` (or the **Compare** button on any run result) open pre-filled and compared.
+- **Batches:** full 47-task batch **28/47 passed (59.6%), judge avg 3.49**, smoke batch **3/4**, live progress, per-task inspect.
 
 ### 5. Recipe Agent workspace (`/agents/recipe-agent`) — fast, deterministic, free
-- Open `/agents/recipe-agent` → **Run & Inspect** → pick `vegan-gluten-free-tacos` → **Run Task** (no judge needed, returns in milliseconds).
+- Open `/agents/recipe-agent` → **Tasks** (or **Run a Task** from Overview) → pick `vegan-gluten-free-tacos` → **Run Task** (no judge needed, returns in milliseconds).
 - Trace steps `parse_request → select_recipe → format_answer`, declarative checks, `recipe_quality` judge rubric, structured recipe output.
-- **Batch:** smoke batch 4/4 passed, judge avg 4.25; full 8-task suite **8/8 passed, judge avg 4.13**.
-- Talking point: *"Exact same tabs, checks, judge, batches, and compare — built in a separate repo and deployed as an independent service with zero Verdict code changes."*
+- **Runs → Compare:** the latest pair auto-compares immediately in the same Runs tab — no extra tab hop.
+- **Batches:** smoke batch **4/4 passed, judge avg 4.25**; full 8-task suite **8/8 passed, judge avg 4.13**.
+- Talking point: *"Exact same four-tab loop, checks, judge, batches, and compare — built in a separate repo and deployed as an independent service with zero Verdict code changes."*
 - **Registry snapshot:** Roamly 31/51 (61%, judge 3.49) · Recipe 12/12 (100%, judge 4.17).
 
 ### 6. If they ask: "Can you add another agent?"
@@ -65,8 +69,8 @@ Yes — live, in about two minutes, with zero Verdict code changes. We keep two 
 Steps:
 1. Open the agent's `/health` once if it may be asleep (Render free tier cold-starts in ~15–40s; Verdict's HTTP agent retries gateway errors automatically).
 2. Home → **Publish Agent** → name, endpoint URL, Response Mode **SSE stream**, under *Details, authentication & options* set Auth Header `X-Eval-Key`, Auth Scheme blank, API Key from local `.env` → **Publish Agent**. Save the one-time owner token banner.
-3. In the new workspace → **Tasks** → **Import Suite JSON** → paste `suite/<name>-suite.json` → **Run Smoke (4)** (batch runs in background; ~1–2 min with judge) or **Run All**.
-4. It appears in the navbar and `/agents` automatically with public results.
+3. In the new workspace → **Tasks** → **Import Suite JSON** → paste `suite/<name>-suite.json` → **Run Smoke (4)** (batch runs in background; ~1–2 min with judge) or **Run All**. It lands on the **Batches** tab with live progress and per-task results.
+4. The agent appears in the navbar and `/agents` automatically with public results.
 - Talking point: *"The platform has zero agent-specific code — adding an agent is just Publish + import a JSON suite."*
 
 ### 7. Owner tokens (the only management key)
@@ -77,6 +81,6 @@ Steps:
 ### 8. Architecture close
 - **Transport:** generic `HttpAgent` (JSON + SSE), SSRF guard, configurable auth, bounded retry on gateway/connect errors for cold-starting hosts.
 - **Scoring:** declarative checks engine + suite-configured `RubricJudge`.
-- **Workbench:** React/Vite/Router + FastAPI; public registry, per-agent public workspaces, methodology page, owner-token-gated mutations and judge, deep links for runs/batches/compare, rate limits for everyone.
+- **Workbench:** React/Vite/Router + FastAPI; public registry, per-agent public workspaces (4-tab loop), methodology page, owner-token-gated mutations and judge, deep links for runs/batches/compare, rate limits for everyone.
 - **Storage:** SQLAlchemy on Neon Postgres; agent API keys encrypted at rest; durable runs/batches; Neon snapshot branch + verified local `pg_dump` backups.
 - **Portability:** same UI/navbar/registry serves Roamly (LLM, streaming, billable) and Recipe Agent (deterministic, separate repo/service); Support Agent and Study Agent are ready to add live on request.
