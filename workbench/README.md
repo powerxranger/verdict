@@ -65,9 +65,9 @@ to evaluate streaming agents. Verdict sends the same POST with
 `Accept: text/event-stream` and expects Server-Sent Events:
 
 ```text
-data: {"event": "node_start", "node": "router", ...}
+data: {"event": "node_start", "node": "plan", ...}
 
-data: {"event": "node_complete", "node": "router", "elapsed_ms": 120, ...}
+data: {"event": "node_complete", "node": "plan", "elapsed_ms": 420, ...}
 
 data: {"event": "complete", "result": {"output": {"answer": "..."}, "metadata": {...}}}
 
@@ -114,17 +114,17 @@ The **Tasks** tab inside an agent workspace imports a suite file for that agent 
   "description": "optional",
   "tiers": {"smoke": ["task-1"]},
   "judge": {
-    "metric": "plan_quality",
+    "metric": "answer_quality",
     "criteria": ["accuracy", "clarity"],
     "system_prompt": "Score the response ... Return JSON scores/rationales.",
-    "when": [{"path": "output.response_type", "equals": "plan"}]
+    "when": [{"path": "output.answer", "truthy": true}]
   },
   "tasks": [
     {
       "id": "task-1",
-      "message": "Plan a trip",
+      "message": "Answer the question",
       "expected": {"checks": [{"name": "answer_present", "type": "min_length", "path": "output.answer", "min": 40}]},
-      "metadata": {"category": "plan", "public_sample": true}
+      "metadata": {"category": "general", "public_sample": true}
     }
   ]
 }

@@ -94,11 +94,11 @@ Only `output` is required.
 **SSE stream mode** — send `Accept: text/event-stream` and emit:
 
 ```text
-data: {"event": "node_start", "node": "router", "_elapsed_ms": 12}
+data: {"event": "node_start", "node": "plan", "_elapsed_ms": 2}
 
-data: {"event": "node_complete", "node": "router", "_elapsed_ms": 240, "intent_type": "plan"}
+data: {"event": "node_complete", "node": "plan", "_elapsed_ms": 420}
 
-data: {"event": "complete", "result": {"output": {"answer": "..."}, "latency_ms": 1200, "metadata": {...}}}
+data: {"event": "complete", "result": {"output": {"answer": "..."}, "latency_ms": 730, "metadata": {...}}}
 
 data: {"event": "error", "error": "..."}
 ```
@@ -130,21 +130,21 @@ Legacy convenience keys are also supported: `must_mention`, `must_not_mention`, 
   "description": "optional",
   "tiers": {"smoke": ["task-1"]},
   "judge": {
-    "metric": "plan_quality",
+    "metric": "answer_quality",
     "criteria": ["accuracy", "clarity"],
     "system_prompt": "Score the response ... Return JSON scores/rationales.",
-    "when": [{"path": "output.response_type", "equals": "plan"}]
+    "when": [{"path": "output.answer", "truthy": true}]
   },
   "tasks": [
     {
       "id": "task-1",
-      "message": "Plan a trip",
+      "message": "Answer the question",
       "expected": {
         "checks": [
           {"name": "answer_present", "type": "min_length", "path": "output.answer", "min": 40}
         ]
       },
-      "metadata": {"category": "plan", "public_sample": true}
+      "metadata": {"category": "general", "public_sample": true}
     }
   ]
 }
