@@ -10,7 +10,10 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
         <h1>Agents</h1>
         <p className="muted">
           Every agent workspace and its evaluation results are public. Open any agent to inspect its
-          tasks, runs, judge scores, and comparisons.
+          tasks, runs, judge scores, and comparisons.{' '}
+          <Link className="link-button" to="/methodology">
+            How scoring works {'\u2192'}
+          </Link>
         </p>
       </div>
 

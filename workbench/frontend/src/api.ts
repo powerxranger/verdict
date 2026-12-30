@@ -144,6 +144,11 @@ export const workbenchApi = {
   getConfig: () => request<ConfigResponse>('/api/config'),
   verifyAdmin: () =>
     request<{ ok: boolean; admin_required: boolean }>('/api/admin/verify'),
+  verifyOwnerToken: (agentId: string, token: string) =>
+    request<{ ok: boolean; agent_id: string }>(
+      `/api/agents/${encodeURIComponent(agentId)}/verify-owner`,
+      { headers: { 'X-Agent-Owner-Tokens': token } }
+    ),
   listTasks: (agentId?: string) =>
     request<TasksResponse>(
       agentId ? `/api/tasks?agent_id=${encodeURIComponent(agentId)}` : '/api/tasks'

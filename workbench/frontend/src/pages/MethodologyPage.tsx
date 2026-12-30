@@ -1,0 +1,187 @@
+import { Link } from 'react-router-dom';
+
+const CHECKS: Array<{ type: string; detail: string }> = [
+  {
+    type: 'equals',
+    detail: 'Dotted path value must equal the expected value; last_equals checks the last item of a list.',
+  },
+  {
+    type: 'truthy',
+    detail: 'Path must exist and be non-empty (non-empty string, list, object, or truthy value).',
+  },
+  {
+    type: 'min_length',
+    detail: 'String at a path must have at least min trimmed characters.',
+  },
+  {
+    type: 'array_length_equals',
+    detail: 'List at a path must have exactly value items; array_length_min checks a minimum length.',
+  },
+  {
+    type: 'contains_all',
+    detail: 'Every value must appear in the text at a path; $text flattens the output, fold ignores case.',
+  },
+  {
+    type: 'non_empty',
+    detail: 'Required paths must be non-empty, and at least one path in each any_of group must be non-empty.',
+  },
+];
+
+export function MethodologyPage() {
+  return (
+    <div className="methodology-page">
+      <div className="page-intro">
+        <div className="eyebrow">How Verdict Scores Agents</div>
+        <h1>Methodology</h1>
+        <p className="methodology-lead">
+          Every agent is evaluated the same way: one HTTP contract, deterministic checks defined in
+          the suite, and an optional rubric judge. Nothing is agent-specific, and every score on this
+          site can be traced back to a saved run.
+        </p>
+      </div>
+
+      <div className="methodology-grid">
+        <section className="panel methodology-card">
+          <h2>The Agent Contract</h2>
+          <p>
+            An agent is any HTTP endpoint that accepts a task and returns a result. Verdict sends one
+            POST with <code>{'{ task_id, input, expected, metadata }'}</code> and asks for{' '}
+            <code>{'{ output, steps?, tool_calls?, latency_ms?, cost_usd?, metadata? }'}</code>.
+            Only <code>output</code> is required.
+          </p>
+          <p>
+            Agents that stream return Server-Sent Events when{' '}
+            <code>Accept: text/event-stream</code> is sent: <code>node_start</code> and{' '}
+            <code>node_complete</code> become trace steps, and <code>complete</code> carries the
+            final <code>output</code>.
+          </p>
+          <pre className="code-block">{`POST <agent endpoint>
+Content-Type: application/json
+Accept: text/event-stream
+
+{"task_id":"...", "input":{"message":"..."},
+ "expected":{"checks":[...]}, "metadata":{...}}`}</pre>
+        </section>
+
+        <section className="panel methodology-card">
+          <h2>Declarative Checks</h2>
+          <p>
+            Each task in a suite carries a list of checks in <code>expected.checks</code>. Paths are
+            dotted and resolved against <code>output</code> and <code>metadata</code>;{' '}
+            <code>$text</code> searches the flattened output text. Every run starts with an{' '}
+            <code>output_present</code> check so empty or errored responses always fail.
+          </p>
+          <div className="check-grid">
+            {CHECKS.map((check) => (
+              <div key={check.type} className="check-item">
+                <code>{check.type}</code>
+                <span>{check.detail}</span>
+              </div>
+            ))}
+          </div>
+          <p className="muted small">
+            A run passes deterministic scoring only when every check passes. Checks are data, not
+            code: importing a new suite JSON adds new checks without changing Verdict.
+          </p>
+        </section>
+      </div>
+
+      <div className="methodology-grid">
+        <section className="panel methodology-card">
+          <h2>The Rubric Judge</h2>
+          <p>
+            Suites can declare a judge rubric with named criteria, a system prompt, and an optional{' '}
+            <code>when</code> gate that decides which outputs are worth judging. The judge scores
+            each criterion from 1 to 5 and returns short rationales; those raw scores are stored on
+            the run.
+          </p>
+          <ul className="methodology-list">
+            <li>
+              <strong>Overall score:</strong> the mean of the criterion scores, stored as{' '}
+              <code>judge_score_5</code> (1–5).
+            </li>
+            <li>
+              <strong>Judge pass:</strong> overall score must meet the run threshold (default{' '}
+              <code>3.5</code>).
+            </li>
+            <li>
+              <strong>Gated judge:</strong> when the <code>when</code> condition does not match, the
+              judge is skipped and the run is scored on deterministic checks only.
+            </li>
+            <li>
+              <strong>Run pass:</strong> all deterministic checks pass, and the judge does not fail.
+              Judge errors never silently pass a run.
+            </li>
+          </ul>
+        </section>
+
+        <section className="panel methodology-card">
+          <h2>Runs, Tiers, and Batches</h2>
+          <ul className="methodology-list">
+            <li>
+              <strong>Single run:</strong> executes one task against the agent, scores it, and saves
+              the full trace, steps, metrics, and judge output. Runs can be inspected and exported as
+              JSON.
+            </li>
+            <li>
+              <strong>Suites and tiers:</strong> imported JSON defines tasks, tiers (for example{' '}
+              <code>smoke</code>), checks, and judge rubric. Tiers keep quick checks fast while full
+              suites measure the whole task set.
+            </li>
+            <li>
+              <strong>Batches:</strong> run a suite or tier as a durable background job with
+              progress, cancellation, and per-task results persisted to Postgres.
+            </li>
+            <li>
+              <strong>Compare:</strong> pick two runs as baseline and candidate to get per-metric
+              deltas, regressions, improvements, and failed-metric changes for the same task.
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <section className="panel methodology-card methodology-wide">
+        <h2>Reading the Registry</h2>
+        <div className="methodology-grid methodology-grid-inner">
+          <div>
+            <h3>Pass Rate</h3>
+            <p className="muted">
+              Passed runs divided by completed runs for the agent. It reflects every persisted run,
+              including smoke and full-suite batches.
+            </p>
+            <h3>Judge Avg</h3>
+            <p className="muted">
+              The mean <code>judge_score_5</code> across judged runs only. Runs without a judge
+              score — judge disabled, gated out, or errored — are excluded from the average rather
+              than counted as zero.
+            </p>
+          </div>
+          <div>
+            <h3>Public Results, Protected Writes</h3>
+            <p className="muted">
+              Agent workspaces, tasks, runs, batches, and comparisons are public. Editing an agent,
+              importing suites, deleting runs, and starting batches require either the agent&apos;s
+              one-time owner token (stored hashed on the server) or the admin key. Agent API keys
+              and judge keys stay server-side and are encrypted at rest.
+            </p>
+            <h3>Transient Retries</h3>
+            <p className="muted">
+              Agent requests retry briefly on gateway or connection errors (for example, a free-tier
+              instance waking up). Client errors, agent errors, and malformed responses fail fast
+              and are recorded on the run.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="methodology-foot">
+        <Link className="primary-button compact" to="/agents">
+          Browse Public Agents
+        </Link>
+        <Link className="secondary-button compact" to="/#connect">
+          Publish an Agent
+        </Link>
+      </div>
+    </div>
+  );
+}
