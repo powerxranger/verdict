@@ -118,15 +118,6 @@ export default function App() {
           </NavLink>
         </nav>
         <div className="navbar-actions">
-          {config && (
-            <span
-              className="nav-status"
-              title={`Judge ${config.judge_available ? 'ready' : 'unavailable'} \u00b7 Storage ${config.storage}${config.durable ? ' (durable)' : ''}`}
-            >
-              <span className={`nav-status-dot ${config.judge_available ? 'ok' : ''}`} />
-              {config.storage === 'postgres' ? 'Postgres' : 'SQLite'}
-            </span>
-          )}
           <Link to="/#connect" className="primary-button compact nav-connect">
             Publish Agent
           </Link>

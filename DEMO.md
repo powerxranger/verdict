@@ -23,7 +23,7 @@
 ## Demo flow (8–10 minutes)
 
 ### 1. Home + navbar (`/`)
-- **Navbar:** `Verdict` ink-seal brand, `Home`, an `Agents ▾` menu, `Methodology`, storage/judge status dot, and **Publish Agent**. The Agents menu holds **All Agents** plus every public agent with its pass rate (`Roamly AI · 61% pass`, `Recipe Agent · 100% pass`) — new agents appear there automatically. No GitHub link in the UI — it stays product-focused.
+- **Navbar:** `Verdict` ink-seal brand, `Home`, an `Agents ▾` menu, `Methodology`, and **Publish Agent**. The Agents menu holds **All Agents** plus every public agent with its pass rate (`Roamly AI · 61% pass`, `Recipe Agent · 100% pass`) — new agents appear there automatically. No GitHub link in the UI — it stays product-focused.
 - **Home hero:** *"Evaluate any agent. Just point us at an endpoint."* + live trace card.
 - **Publish an Agent:** Name, Response Mode, Endpoint URL; optional description, website URL, API key, auth header/scheme under *Details, authentication & options*. Submitting returns a one-time owner token banner on the new agent's page.
 - **Agent Contract:** 3-step summary with collapsible request / JSON / SSE examples, plus **Contract & Scoring →** linking to `/methodology`.
