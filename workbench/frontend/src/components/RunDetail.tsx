@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { MetricResult, RunRecord } from '../types';
 import {
   formatDate,
@@ -203,6 +204,14 @@ export function RunDetail({ run }: { run: RunRecord }) {
           )}
           <span className="summary-chip">{formatMs(summary.latency_ms)}</span>
           <span className="summary-chip">{formatUsd(summary.cost_usd)}</span>
+          {run.agent_id && (
+            <Link
+              className="secondary-button compact"
+              to={`/agents/${encodeURIComponent(run.agent_id)}/compare?candidate=${encodeURIComponent(run.id)}`}
+            >
+              Compare
+            </Link>
+          )}
           <button
             className="secondary-button compact"
             onClick={() => {

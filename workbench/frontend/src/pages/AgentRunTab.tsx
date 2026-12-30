@@ -224,7 +224,7 @@ export function AgentRunTab({
             </span>
           </div>
           <Link className="secondary-button compact" to={`/agents/${agent.id}/tasks`}>
-            Manage
+            All Tasks
           </Link>
         </div>
         <input
@@ -308,6 +308,12 @@ export function AgentRunTab({
       </aside>
 
       <main className="main-panel">
+        <Link
+          className="secondary-button compact run-mobile-tasks-link"
+          to={`/agents/${agent.id}/tasks`}
+        >
+          {'\u2190'} All Tasks
+        </Link>
         {selectedTask ? (
           <section className="panel task-panel">
             <div className="task-panel-head">

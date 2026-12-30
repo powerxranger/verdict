@@ -33,13 +33,11 @@ The Workbench is organized around agents and their own workspaces:
 
 1. **Navbar + public registry** — top navigation links directly to public agents; `/agents` is the public directory with pass rate and judge averages plus search, sort, and transport/access filters, and `/methodology` explains the contract, checks, judge, batches, and metrics
 2. **Home (`/`)** — connect an HTTP agent (endpoint URL, auth header/scheme, server-held API key, JSON or SSE transport, optional description/website) with the agent contract beside the form
-3. **Per-agent public workspace (`/agents/<agent_id>/...`)** — each agent gets its own public URL with scoped tabs:
+3. **Per-agent public workspace (`/agents/<agent_id>/...`)** — four tabs built around a simple loop (pick a task → run → inspect → compare):
    - **Overview** (`/agents/<id>`) — public summary: description, website link, pass rate, judge average, latest runs/batches
-   - **Tasks** (`/agents/<id>/tasks`) — suites and task library for that agent (e.g. Roamly tasks at `/agents/roamly-ai/tasks`), suite JSON import, custom tasks, and suite batch triggers
-   - **Run & Inspect** (`/agents/<id>/run`) — pick a task, run it live against that agent, inspect trace steps, deterministic checks, judge rubric, and output; judge scoring is enabled for the agent owner, while public visitors get judge-free runs
-   - **Runs** (`/agents/<id>/history`) — saved runs for that agent with inspect/delete
-   - **Compare** (`/agents/<id>/compare`) — metric/task/split deltas between that agent's runs
-   - **Batch** (`/agents/<id>/batch`) — full-suite or tier batch runs with live progress, per-task results, judge averages, cancel/delete
+   - **Tasks** (`/agents/<id>/tasks`) — suites, task library, suite JSON import, custom tasks, and batch triggers; clicking any task opens the focused **Run & Inspect** workspace (`/agents/<id>/run?task=...`), where the owner can enable judge scoring and public visitors get judge-free runs
+   - **Runs** (`/agents/<id>/history`) — saved runs with inspect/delete, export JSON, and a **History | Compare** toggle; comparisons auto-run and deep-link via `/agents/<id>/compare?baseline=<run>&candidate=<run>`
+   - **Batches** (`/agents/<id>/batch`) — full-suite or tier batch runs with live progress, per-task results, judge averages, cancel/delete
 
 Agents, suites, custom tasks, runs, and batches are strictly scoped per agent; importing a suite or creating a task requires the agent id, and cross-agent runs/batches are rejected. Results are public by default. Anyone can publish an agent from the home page and receives a one-time owner token (stored in the browser; re-enter it on any device via **Owner Token** on the agent page) to manage that agent. There is no global admin account: every agent is managed only by its owner. See `/methodology` for how checks, the rubric judge, and registry metrics work.
 

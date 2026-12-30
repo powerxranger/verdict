@@ -3,10 +3,19 @@ import { Link, useNavigate } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { AgentInfo, RunListItem } from '../types';
 import { formatDate, formatMs, formatScore } from '../format';
+import { CompareView } from '../components/CompareView';
 import { Loader } from '../components/Loader';
 import { errorMessage } from '../utils';
 
-export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
+export function AgentRunsTab({
+  agent,
+  canEdit,
+  mode,
+}: {
+  agent: AgentInfo;
+  canEdit: boolean;
+  mode: 'history' | 'compare';
+}) {
   const navigate = useNavigate();
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,14 +53,6 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
     };
   }, [runs]);
 
-  const compareHref = (runId: string) => {
-    const other = runs.find((run) => run.id !== runId);
-    if (!other) {
-      return `/agents/${agent.id}/compare?candidate=${encodeURIComponent(runId)}`;
-    }
-    return `/agents/${agent.id}/compare?baseline=${encodeURIComponent(other.id)}&candidate=${encodeURIComponent(runId)}`;
-  };
-
   const deleteRun = async (runId: string) => {
     if (!window.confirm('Delete this saved run?')) return;
     try {
@@ -62,36 +63,82 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
     }
   };
 
+  const compareHref = (runId: string) => {
+    const other = runs.find((run) => run.id !== runId);
+    if (!other) {
+      return `/agents/${agent.id}/compare?candidate=${encodeURIComponent(runId)}`;
+    }
+    return `/agents/${agent.id}/compare?baseline=${encodeURIComponent(other.id)}&candidate=${encodeURIComponent(runId)}`;
+  };
+
+  if (loading) {
+    return (
+      <div className="agent-tab-stack">
+        <div className="panel loader-panel">
+          <Loader variant="panel" label="Loading runs" detail="Fetching saved evaluations and judge scores" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="agent-tab-stack">
       {error && <div className="error-box">{error}</div>}
-      <section className="panel">
-        <div className="panel-heading">
-          <div className="panel-title-row">
-            <h2>Runs</h2>
-            <span className="muted small">
-              {runs.length} total {'\u00b7'} {stats.passed} passed
-              {stats.passRate !== null ? ` (${stats.passRate}%)` : ''} {'\u00b7'} Judge avg{' '}
-              {formatScore(stats.judgeAvg)}
-            </span>
-          </div>
+      <div className="runs-toolbar">
+        <div className="runs-summary">
+          <h2>Runs</h2>
+          <span className="muted small">
+            {runs.length} total {'\u00b7'} {stats.passed} passed
+            {stats.passRate !== null ? ` (${stats.passRate}%)` : ''} {'\u00b7'} Judge avg{' '}
+            {formatScore(stats.judgeAvg)}
+          </span>
+        </div>
+        <nav className="sub-tabs runs-mode-tabs" aria-label="Runs view">
+          <Link
+            className={mode === 'history' ? 'sub-tab active' : 'sub-tab'}
+            to={`/agents/${agent.id}/history`}
+            aria-current={mode === 'history' ? 'page' : undefined}
+          >
+            History
+          </Link>
+          <Link
+            className={mode === 'compare' ? 'sub-tab active' : 'sub-tab'}
+            to={`/agents/${agent.id}/compare`}
+            aria-current={mode === 'compare' ? 'page' : undefined}
+          >
+            Compare
+          </Link>
+        </nav>
+        {mode === 'history' && (
           <button className="secondary-button compact" onClick={() => void load()}>
             Refresh
           </button>
-        </div>
+        )}
+      </div>
 
-        {loading ? (
-          <div className="loader-panel">
-            <Loader variant="panel" label="Loading run history" detail="Fetching saved evaluations and judge scores" />
-          </div>
-        ) : runs.length === 0 ? (
-          <div className="empty-note">
-            No runs yet.{' '}
-            <Link className="link-button" to={`/agents/${agent.id}/run`}>
-              Evaluate a task in Run &amp; Inspect {'\u2192'}
+      {mode === 'compare' ? (
+        <CompareView
+          runs={runs}
+          runHref={`/agents/${agent.id}/run`}
+          onInspect={(runId) =>
+            navigate(`/agents/${agent.id}/run?run=${encodeURIComponent(runId)}`)
+          }
+        />
+      ) : runs.length === 0 ? (
+        <div className="panel empty-panel">
+          <h3>No runs yet</h3>
+          <p className="muted">Run a task to start building evaluation history for {agent.name}.</p>
+          <div className="agent-actions">
+            <Link className="primary-button compact" to={`/agents/${agent.id}/run`}>
+              Run a Task
+            </Link>
+            <Link className="secondary-button compact" to={`/agents/${agent.id}/tasks`}>
+              Browse Tasks
             </Link>
           </div>
-        ) : (
+        </div>
+      ) : (
+        <section className="panel">
           <div className="history-list">
             {runs.map((run) => (
               <div key={run.id} className="history-card">
@@ -119,7 +166,9 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
                 <div className="agent-actions">
                   <button
                     className="secondary-button compact"
-                    onClick={() => navigate(`/agents/${agent.id}/run?run=${encodeURIComponent(run.id)}`)}
+                    onClick={() =>
+                      navigate(`/agents/${agent.id}/run?run=${encodeURIComponent(run.id)}`)
+                    }
                   >
                     Inspect
                   </button>
@@ -140,8 +189,8 @@ export function AgentHistoryTab({ agent, canEdit }: { agent: AgentInfo; canEdit:
               </div>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

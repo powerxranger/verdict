@@ -60,7 +60,7 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
               </a>
             )}
             <Link className="primary-button compact" to={`/agents/${agent.id}/run`}>
-              Run &amp; Inspect
+              Run a Task
             </Link>
           </div>
         </div>

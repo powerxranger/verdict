@@ -8,13 +8,13 @@ A small interactive workbench on top of Verdict: connect an agent, import a suit
 
 - **Navbar + public registry:** persistent top navigation lists public agents directly, plus a `/methodology` page that explains the contract, checks, judge rubric, batch/compare model, and how registry metrics are calculated; `/agents` is the public directory of all agents with pass rate, judge average, and last run, plus search and sort (name, pass rate, judge avg, runs, last run) and transport/access filters
 - **Home (`/`):** public publish page for any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport) with the agent contract inline; public submissions return a one-time owner token stored in the browser
-- **Per-agent public workspaces (`/agents/<agent_id>/...`):** Overview (`/agents/<id>`), **Tasks**, **Run & Inspect**, **Runs**, **Compare**, **Batch**; every workspace and its results are public, and agents/suites/tasks/runs/batches are never mixed across agents
+- **Per-agent public workspaces (`/agents/<agent_id>/...`):** four tabs — **Overview**, **Tasks**, **Runs** (with a History | Compare toggle), and **Batches**; clicking any task opens the focused **Run & Inspect** workspace (`/agents/<id>/run`). Every workspace and its results are public, and agents/suites/tasks/runs/batches are never mixed across agents
 - **Public read, owner-only writes:** reads and judge-free single runs stay open; judge-scored single runs require the agent owner token. There is no global admin account: every agent is managed only by its owner. Connecting via `/api/agents/submit` is public (rate-limited per IP) and returns a one-time owner token (hashed at rest). Owners manage only their own agent's edit/delete, suite import, custom tasks, run deletion, batches, and judge runs via `X-Agent-Owner-Tokens`; the agent page's **Owner Token** button lets an owner enter that token on another browser/device.
 - **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites
 - **Tasks:** filter by suite/category, search, add and delete custom tasks
-- **Run & inspect:** run one task live through the selected agent; inspect deterministic metrics, judge rubric/rationales, trace steps, and output
+- **Run & inspect workspace:** opened from any task (or `/agents/<id>/run`); task sidebar, compact run bar (judge toggle for the owner, optional label), and a result-first view with deterministic metrics, judge rubric/rationales, trace steps, and output; on narrow screens the task sidebar collapses behind **← All Tasks**
 - **Batch runs:** execute a whole suite (or a named tier like `smoke`) sequentially against the selected agent with live progress, per-task inspect links, pass rate, judge average, cancel/delete, and persisted batch history
-- **History + Compare:** saved runs (inspect, export JSON, delete) and run-to-run comparisons (regressions, judge deltas, metric/split deltas)
+- **Runs (History | Compare):** saved runs (inspect, export JSON, delete) plus run-to-run comparisons that auto-run for the selected pair and deep-link via `?baseline=&candidate=` (regressions, judge deltas, metric/split deltas)
 - **Durable storage:** agents, suites, custom tasks, runs, and batches persist in Postgres via `DATABASE_URL` (SQLite fallback for local dev); agent API keys are encrypted at rest when `WORKBENCH_ENCRYPTION_KEY` is set
 
 ## Workspace URLs
@@ -25,11 +25,11 @@ A small interactive workbench on top of Verdict: connect an agent, import a suit
 | `/agents` | Public directory of all agents with public pass rate / judge metrics |
 | `/methodology` | How Verdict scores agents: contract, checks, judge rubric, batches/compare, registry metrics |
 | `/agents/{agent_id}` | Public agent overview — description, website link, stats, latest runs/batches |
-| `/agents/{agent_id}/tasks` | Agent suites, suite JSON import, task library, custom tasks (e.g. `/agents/roamly-ai/tasks`) |
-| `/agents/{agent_id}/run` | Run a task live and inspect trace, checks, and judge |
-| `/agents/{agent_id}/history` | Saved runs for the agent |
-| `/agents/{agent_id}/compare` | Compare two of the agent's runs |
-| `/agents/{agent_id}/batch` | Batch runs for the agent with live progress |
+| `/agents/{agent_id}/tasks` | Agent suites, suite JSON import, task library, custom tasks (e.g. `/agents/roamly-ai/tasks`); clicking a task opens Run & Inspect |
+| `/agents/{agent_id}/run` | Focused Run & Inspect workspace (task sidebar + compact run bar + result); the Tasks tab stays active |
+| `/agents/{agent_id}/history` | Runs — History view (inspect/export/delete) with the History | Compare toggle |
+| `/agents/{agent_id}/compare` | Runs — Compare view; auto-runs for the selected pair and accepts `?baseline=&candidate=` deep links |
+| `/agents/{agent_id}/batch` | Batches — batch runs for the agent with live progress |
 
 ## Custom HTTP agent contract
 

@@ -16,8 +16,7 @@ import { OwnerTokenModal } from '../components/OwnerTokenModal';
 import { errorMessage } from '../utils';
 import { AgentTasksTab } from './AgentTasksTab';
 import { AgentRunTab } from './AgentRunTab';
-import { AgentHistoryTab } from './AgentHistoryTab';
-import { AgentCompareTab } from './AgentCompareTab';
+import { AgentRunsTab } from './AgentRunsTab';
 import { AgentBatchTab } from './AgentBatchTab';
 import { AgentOverviewTab } from './AgentOverviewTab';
 
@@ -104,6 +103,20 @@ export function AgentPage({
 
   const tabClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'agent-tab active' : 'agent-tab';
+  const basePath = `/agents/${agent.id}`;
+  const rest =
+    location.pathname === basePath
+      ? ''
+      : location.pathname.startsWith(basePath)
+        ? location.pathname.slice(basePath.length)
+        : '';
+  const tasksActive =
+    rest === '/tasks' || rest.startsWith('/tasks/') || rest === '/run' || rest.startsWith('/run/');
+  const runsActive =
+    rest === '/history' ||
+    rest.startsWith('/history/') ||
+    rest === '/compare' ||
+    rest.startsWith('/compare/');
 
   return (
     <div className="agent-page">
@@ -200,20 +213,22 @@ export function AgentPage({
         <NavLink to={`/agents/${agent.id}`} end className={tabClass}>
           Overview
         </NavLink>
-        <NavLink to={`/agents/${agent.id}/tasks`} className={tabClass}>
+        <Link
+          to={`/agents/${agent.id}/tasks`}
+          className={tasksActive ? 'agent-tab active' : 'agent-tab'}
+          aria-current={tasksActive ? 'page' : undefined}
+        >
           Tasks
-        </NavLink>
-        <NavLink to={`/agents/${agent.id}/run`} className={tabClass}>
-          Run &amp; Inspect
-        </NavLink>
-        <NavLink to={`/agents/${agent.id}/history`} className={tabClass}>
+        </Link>
+        <Link
+          to={`/agents/${agent.id}/history`}
+          className={runsActive ? 'agent-tab active' : 'agent-tab'}
+          aria-current={runsActive ? 'page' : undefined}
+        >
           Runs
-        </NavLink>
-        <NavLink to={`/agents/${agent.id}/compare`} className={tabClass}>
-          Compare
-        </NavLink>
+        </Link>
         <NavLink to={`/agents/${agent.id}/batch`} className={tabClass}>
-          Batch
+          Batches
         </NavLink>
       </nav>
 
@@ -234,8 +249,14 @@ export function AgentPage({
           path="run"
           element={<AgentRunTab agent={agent} config={config} canEdit={canEdit} />}
         />
-        <Route path="history" element={<AgentHistoryTab agent={agent} canEdit={canEdit} />} />
-        <Route path="compare" element={<AgentCompareTab agent={agent} />} />
+        <Route
+          path="history"
+          element={<AgentRunsTab agent={agent} canEdit={canEdit} mode="history" />}
+        />
+        <Route
+          path="compare"
+          element={<AgentRunsTab agent={agent} canEdit={canEdit} mode="compare" />}
+        />
         <Route path="batch" element={<AgentBatchTab agent={agent} canEdit={canEdit} />} />
         <Route path="*" element={<Navigate to={`/agents/${agent.id}`} replace />} />
       </Routes>
