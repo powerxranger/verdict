@@ -7,7 +7,7 @@ An agent-agnostic evaluation harness for LLM agents: connect an HTTP agent, impo
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Verdict contains no agent-specific adapters, suites, or rubrics in the codebase. Agents are connected through the Workbench (or CLI) over a generic JSON / SSE HTTP contract, and suites — tasks, declarative checks, tiers, judge rubric — are imported as JSON through the UI. The live demo connects Roamly AI through that flow; its eval endpoint and suite file live in the [Roamly repo](https://github.com/powerxranger/roamly-ai/tree/main/eval). A second deterministic [Recipe Agent](https://github.com/powerxranger/recipe-agent) proves portability through the same UI contract. See [DEMO.md](DEMO.md) for the interview walkthrough.
+Verdict contains no agent-specific adapters, suites, or rubrics in the codebase. Agents are connected through the Workbench (or CLI) over a generic JSON / SSE HTTP contract, and suites — tasks, declarative checks, tiers, judge rubric — are imported as JSON through the UI. The live demo connects Roamly AI through that flow; its eval endpoint and suite file live in the [Roamly repo](https://github.com/powerxranger/roamly-ai/tree/main/eval). Three deterministic reference agents ? [Recipe Agent](https://github.com/powerxranger/recipe-agent), [Support Agent](https://github.com/powerxranger/support-agent), and [Study Agent](https://github.com/powerxranger/study-agent) ? prove portability through the same UI contract. See [DEMO.md](DEMO.md) for the interview walkthrough.
 
 ## Features
 
@@ -205,6 +205,7 @@ No live LLM key or external agent is required in CI.
 4. Durable storage for agents, suites, runs, and batches (Postgres/SQLite) + encrypted API keys at rest (done)
 5. Batch suite runs with live progress (done)
 6. ~~Small second reference agent ([Recipe Agent](https://github.com/powerxranger/recipe-agent)) proving portability end-to-end~~ (done)
+7. ~~More deterministic public reference agents ([Support Agent](https://github.com/powerxranger/support-agent), [Study Agent](https://github.com/powerxranger/study-agent)) with suites and public smoke batches~~ (done)
 
 ## License
 
