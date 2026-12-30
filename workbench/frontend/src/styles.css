@@ -4514,3 +4514,141 @@ a:focus-visible,
   word-break: break-all;
   user-select: all;
 }
+
+
+/* Methodology page */
+.methodology-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.methodology-lead {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 70ch;
+}
+
+.methodology-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
+
+.methodology-grid-inner {
+  gap: 1.4rem;
+}
+
+.methodology-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1.05rem 1.15rem;
+}
+
+.methodology-card h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.methodology-card h3 {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  margin: 0.55rem 0 0.2rem;
+  color: var(--ink);
+}
+
+.methodology-card h3:first-child {
+  margin-top: 0;
+}
+
+.methodology-card p {
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+.methodology-card code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.76rem;
+  padding: 0.08rem 0.28rem;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: #faf7f0;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.methodology-card .code-block {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.methodology-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.methodology-list strong {
+  color: var(--ink);
+}
+
+.check-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.check-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #faf7f0;
+}
+
+.check-item code {
+  align-self: flex-start;
+  color: var(--accent-strong);
+  border-color: rgba(47, 93, 74, 0.2);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.check-item span {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.methodology-wide {
+  gap: 0.8rem;
+}
+
+.methodology-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0.2rem 0.1rem 0.4rem;
+}
+
+@media (max-width: 900px) {
+  .methodology-grid {
+    grid-template-columns: 1fr;
+  }
+}

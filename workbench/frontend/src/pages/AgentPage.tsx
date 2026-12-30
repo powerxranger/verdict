@@ -12,6 +12,7 @@ import {
 import { forgetOwnerToken, workbenchApi } from '../api';
 import type { AgentInfo, AgentTestResponse, ConfigResponse } from '../types';
 import { AgentEditModal } from '../components/AgentEditModal';
+import { OwnerTokenModal } from '../components/OwnerTokenModal';
 import { errorMessage } from '../utils';
 import { AgentTasksTab } from './AgentTasksTab';
 import { AgentRunTab } from './AgentRunTab';
@@ -40,6 +41,7 @@ export function AgentPage({
   const isOwner = Boolean(agent && ownedAgentIds.includes(agent.id));
   const canEdit = adminCanEdit || isOwner;
   const [editOpen, setEditOpen] = useState(false);
+  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<AgentTestResponse | null>(null);
   const [ownerTokenNotice, setOwnerTokenNotice] = useState(
@@ -108,7 +110,7 @@ export function AgentPage({
             <strong>Agent published.</strong>{' '}
             <span>
               This one-time owner token is saved in this browser. Copy it now to manage the agent
-              from another browser or device.
+              from another browser or device (use <strong>Owner Token</strong> on this page to enter it).
             </span>
             <code className="owner-token-value">{ownerTokenNotice}</code>
           </div>
@@ -172,6 +174,14 @@ export function AgentPage({
               </button>
             </>
           )}
+          {!canEdit && (
+            <button
+              className="secondary-button compact"
+              onClick={() => setOwnerModalOpen(true)}
+            >
+              Owner Token
+            </button>
+          )}
         </div>
         {testResult && (
           <div className={`agent-test-result agent-header-result ${testResult.success ? 'pass' : 'fail'}`}>
@@ -215,12 +225,26 @@ export function AgentPage({
             />
           }
         />
-        <Route path="run" element={<AgentRunTab agent={agent} config={config} />} />
+        <Route
+          path="run"
+          element={<AgentRunTab agent={agent} config={config} canEdit={canEdit} />}
+        />
         <Route path="history" element={<AgentHistoryTab agent={agent} canEdit={canEdit} />} />
         <Route path="compare" element={<AgentCompareTab agent={agent} />} />
         <Route path="batch" element={<AgentBatchTab agent={agent} canEdit={canEdit} />} />
         <Route path="*" element={<Navigate to={`/agents/${agent.id}`} replace />} />
       </Routes>
+
+      {ownerModalOpen && !canEdit && (
+        <OwnerTokenModal
+          agent={agent}
+          onClose={() => setOwnerModalOpen(false)}
+          onUnlocked={async () => {
+            await refreshAgents();
+            setOwnerModalOpen(false);
+          }}
+        />
+      )}
 
       {editOpen && canEdit && (
         <AgentEditModal

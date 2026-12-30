@@ -919,6 +919,16 @@ def test_agent_public_metadata_and_admin_lock(tmp_path: Path, monkeypatch) -> No
         },
     )
     assert public_run.status_code == 200
+    judged_run = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "public-agent",
+            "judge": True,
+        },
+    )
+    assert judged_run.status_code == 401
     # Mutations are locked.
     assert (
         client.post(
@@ -949,8 +959,12 @@ def test_agent_public_metadata_and_admin_lock(tmp_path: Path, monkeypatch) -> No
 
 def test_public_submission_owner_token_flow(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("WORKBENCH_ADMIN_KEY", "admin-secret")
-    _install_fake_http_agent(monkeypatch, {"answer": "Lentil soup for everyone."})
+    _install_fake_http_agent(
+        monkeypatch, {"response_type": "plan", "answer": "Lentil soup for everyone."}
+    )
+    monkeypatch.setattr("verdict.workbench.app.judge_results", _fake_judge_results)
     client = _client(tmp_path, monkeypatch)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
 
     submitted = client.post(
         "/api/agents/submit",
@@ -981,6 +995,19 @@ def test_public_submission_owner_token_flow(tmp_path: Path, monkeypatch) -> None
     assert client.get("/api/tasks", params={"agent_id": "submitted-agent"}).status_code == 200
 
     owner_headers = {"X-Agent-Owner-Tokens": owner_token}
+    # Owner-token verification endpoint used by the "Use Owner Token" UI.
+    assert client.get("/api/agents/submitted-agent/verify-owner").status_code == 401
+    assert (
+        client.get(
+            "/api/agents/submitted-agent/verify-owner",
+            headers={"X-Agent-Owner-Tokens": "vo_wrong"},
+        ).status_code
+        == 401
+    )
+    verified = client.get("/api/agents/submitted-agent/verify-owner", headers=owner_headers)
+    assert verified.status_code == 200
+    assert verified.json() == {"ok": True, "agent_id": "submitted-agent"}
+    assert client.get("/api/agents/missing-agent/verify-owner", headers=owner_headers).status_code == 404
     updated = client.put(
         "/api/agents/submitted-agent",
         headers=owner_headers,
@@ -1030,6 +1057,32 @@ def test_public_submission_owner_token_flow(tmp_path: Path, monkeypatch) -> None
     )
     assert ran.status_code == 200
     run_id = ran.json()["id"]
+
+    # Public visitors get judge-free runs; judge scoring needs the owner token or admin key.
+    public_judge = client.post(
+        "/api/runs",
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "submitted-agent",
+            "judge": True,
+        },
+    )
+    assert public_judge.status_code == 401
+    owner_judge = client.post(
+        "/api/runs",
+        headers=owner_headers,
+        json={
+            "task_id": "recipe-2",
+            "suite": "recipe-eval-suite",
+            "agent_id": "submitted-agent",
+            "judge": True,
+        },
+    )
+    assert owner_judge.status_code == 200, owner_judge.text
+    assert owner_judge.json()["judge"] is True
+    assert owner_judge.json()["summary"]["judge_score_5"] == 4.0
+
     assert client.delete(f"/api/runs/{run_id}").status_code == 401
     assert client.delete(f"/api/runs/{run_id}", headers=owner_headers).status_code == 200
 
@@ -1068,3 +1121,69 @@ def test_public_submission_owner_token_flow(tmp_path: Path, monkeypatch) -> None
     assert client.delete("/api/agents/submitted-agent").status_code == 401
     assert client.delete("/api/agents/submitted-agent", headers=owner_headers).status_code == 200
     assert client.get("/api/agents/submitted-agent").status_code == 404
+    assert client.get("/api/agents/submitted-agent/verify-owner", headers=owner_headers).status_code == 404
+
+
+def test_admin_key_bypasses_hourly_limits_but_not_concurrency(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+
+    monkeypatch.setenv("WORKBENCH_ADMIN_KEY", "admin-secret")
+    monkeypatch.setenv("WORKBENCH_BATCHES_PER_HOUR", "1")
+
+    class _SlowHttpAgent:
+        name = "http"
+
+        def __init__(self, base_url: str, **kwargs) -> None:
+            return None
+
+        async def aclose(self) -> None:
+            return None
+
+        async def run(self, task) -> Trace:
+            await asyncio.sleep(1.0)
+            return Trace(
+                task_id=task.id,
+                input=task.input,
+                output={"answer": "Lentil soup for everyone."},
+                expected=task.expected,
+                latency_ms=1000,
+            )
+
+    monkeypatch.setattr("verdict.workbench.app.HttpAgent", _SlowHttpAgent)
+    auth = {"X-Workbench-Key": "admin-secret"}
+    run_payload = {
+        "task_id": "recipe-2",
+        "suite": "recipe-eval-suite",
+        "agent_id": "recipe-agent",
+        "judge": False,
+    }
+    batch_payload = {"suite": "recipe-eval-suite", "agent_id": "recipe-agent", "tier": "smoke"}
+    with _client(tmp_path, monkeypatch, per_ip=1) as client:
+        created = client.post(
+            "/api/agents",
+            headers=auth,
+            json={"id": "recipe-agent", "name": "Recipe Agent", "base_url": "https://recipes.example.test/eval"},
+        )
+        assert created.status_code == 201, created.text
+        assert client.post("/api/suites/import", headers=auth, json=_recipe_suite_payload()).status_code == 201
+
+        # Public visitor hits the per-IP run limit.
+        assert client.post("/api/runs", json=run_payload).status_code == 200
+        blocked = client.post("/api/runs", json=run_payload)
+        assert blocked.status_code == 429
+        # Admin key bypasses hourly run limits.
+        assert client.post("/api/runs", headers=auth, json=run_payload).status_code == 200
+        assert client.post("/api/runs", headers=auth, json=run_payload).status_code == 200
+
+        # Admin key bypasses the per-IP hourly batch limit.
+        first = client.post("/api/batches", headers=auth, json=batch_payload)
+        assert first.status_code == 202, first.text
+        # Concurrency is still enforced (one active batch at a time), even for admin.
+        busy = client.post("/api/batches", headers=auth, json=batch_payload)
+        assert busy.status_code == 429
+        assert "already in progress" in busy.json()["detail"]
+        finished = _wait_for_batch(client, first.json()["id"])
+        assert finished["status"] == "completed"
+        second = client.post("/api/batches", headers=auth, json=batch_payload)
+        assert second.status_code == 202, second.text
+        _wait_for_batch(client, second.json()["id"])

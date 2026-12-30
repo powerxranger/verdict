@@ -441,12 +441,15 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
 
-    def _admin_valid(request: Request) -> bool:
+    def _admin_authenticated(request: Request) -> bool:
         expected = os.getenv("WORKBENCH_ADMIN_KEY", "").strip()
         if not expected:
-            return True
+            return False
         provided = request.headers.get("x-workbench-key")
         return bool(provided and hmac.compare_digest(provided, expected))
+
+    def _admin_valid(request: Request) -> bool:
+        return not os.getenv("WORKBENCH_ADMIN_KEY", "").strip() or _admin_authenticated(request)
 
     def _owner_valid(entry: dict[str, Any], request: Request) -> bool:
         stored_hash = str(entry.get("owner_token_hash") or "")
@@ -487,6 +490,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     async def _acquire_run_slot(request: Request) -> None:
         nonlocal active_runs
         ip = _client_key(request)
+        privileged = _admin_authenticated(request)
         async with rate_lock:
             now = time.monotonic()
             _prune(global_events, now)
@@ -496,22 +500,23 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                     status_code=429,
                     detail="Another live eval run is already in progress. Try again in a moment.",
                 )
-            if len(global_events) >= global_limit:
-                retry_after = max(1, int(window_seconds - (now - global_events[0])))
-                raise HTTPException(
-                    status_code=429,
-                    detail=f"Demo-wide run limit reached. Try again in about {retry_after // 60 + 1} minutes.",
-                    headers={"Retry-After": str(retry_after)},
-                )
-            if len(ip_events[ip]) >= per_ip_limit:
-                retry_after = max(1, int(window_seconds - (now - ip_events[ip][0])))
-                raise HTTPException(
-                    status_code=429,
-                    detail=f"Run limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
-                    headers={"Retry-After": str(retry_after)},
-                )
-            global_events.append(now)
-            ip_events[ip].append(now)
+            if not privileged:
+                if len(global_events) >= global_limit:
+                    retry_after = max(1, int(window_seconds - (now - global_events[0])))
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"Demo-wide run limit reached. Try again in about {retry_after // 60 + 1} minutes.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                if len(ip_events[ip]) >= per_ip_limit:
+                    retry_after = max(1, int(window_seconds - (now - ip_events[ip][0])))
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"Run limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                global_events.append(now)
+                ip_events[ip].append(now)
             active_runs += 1
 
     async def _release_run_slot() -> None:
@@ -522,6 +527,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     async def _acquire_batch_slot(request: Request) -> None:
         nonlocal active_batches
         ip = _client_key(request)
+        privileged = _admin_authenticated(request)
         async with rate_lock:
             now = time.monotonic()
             _prune(batch_events, now)
@@ -531,22 +537,23 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                     status_code=429,
                     detail="Another batch run is already in progress. Try again when it finishes.",
                 )
-            if len(batch_events) >= batch_global_per_hour:
-                retry_after = max(1, int(window_seconds - (now - batch_events[0])))
-                raise HTTPException(
-                    status_code=429,
-                    detail=f"Demo-wide batch limit reached. Try again in about {retry_after // 60 + 1} minutes.",
-                    headers={"Retry-After": str(retry_after)},
-                )
-            if len(batch_ip_events[ip]) >= batch_per_hour:
-                retry_after = max(1, int(window_seconds - (now - batch_ip_events[ip][0])))
-                raise HTTPException(
-                    status_code=429,
-                    detail=f"Batch limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
-                    headers={"Retry-After": str(retry_after)},
-                )
-            batch_events.append(now)
-            batch_ip_events[ip].append(now)
+            if not privileged:
+                if len(batch_events) >= batch_global_per_hour:
+                    retry_after = max(1, int(window_seconds - (now - batch_events[0])))
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"Demo-wide batch limit reached. Try again in about {retry_after // 60 + 1} minutes.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                if len(batch_ip_events[ip]) >= batch_per_hour:
+                    retry_after = max(1, int(window_seconds - (now - batch_ip_events[ip][0])))
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"Batch limit reached for this client. Try again in about {retry_after // 60 + 1} minutes.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                batch_events.append(now)
+                batch_ip_events[ip].append(now)
             active_batches += 1
 
     async def _release_batch_slot() -> None:
@@ -761,6 +768,15 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
     @app.get("/api/admin/verify", dependencies=[Depends(require_admin)])
     async def verify_admin() -> dict[str, Any]:
         return {"ok": True, "admin_required": _admin_key_configured()}
+
+    @app.get("/api/agents/{agent_id}/verify-owner")
+    async def verify_owner(agent_id: str, request: Request) -> dict[str, Any]:
+        entry = next((item for item in store.list_agents() if item["id"] == agent_id), None)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Agent not found.")
+        if not _owner_valid(entry, request):
+            raise HTTPException(status_code=401, detail="Invalid owner token.")
+        return {"ok": True, "agent_id": agent_id}
 
     @app.get("/api/config")
     async def config() -> dict[str, Any]:
@@ -1152,6 +1168,11 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 detail=f"Task belongs to agent '{owner_agent}', not '{payload.agent_id}'.",
             )
         use_judge = bool(payload.judge and suite_context.get("judge"))
+        if use_judge and not _can_manage_agent(payload.agent_id, request):
+            raise HTTPException(
+                status_code=401,
+                detail="Judge scoring requires the agent owner token or admin key.",
+            )
 
         await _acquire_run_slot(request)
         try:

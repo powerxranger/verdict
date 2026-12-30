@@ -15,6 +15,7 @@ import { AdminModal } from './components/AdminModal';
 import { HomePage } from './pages/HomePage';
 import { AgentPage } from './pages/AgentPage';
 import { AgentsDirectoryPage } from './pages/AgentsDirectoryPage';
+import { MethodologyPage } from './pages/MethodologyPage';
 
 const LOAD_MESSAGES = [
   'Initializing Verdict...',
@@ -139,6 +140,9 @@ export default function App() {
               {agent.name}
             </NavLink>
           ))}
+          <NavLink to="/methodology" className={navClass}>
+            Methodology
+          </NavLink>
         </nav>
         <div className="navbar-actions">
           {config && (
@@ -194,6 +198,7 @@ export default function App() {
             }
           />
           <Route path="/agents" element={<AgentsDirectoryPage agents={agents} />} />
+          <Route path="/methodology" element={<MethodologyPage />} />
           <Route
             path="/agents/:agentId/*"
             element={

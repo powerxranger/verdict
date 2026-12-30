@@ -2,10 +2,10 @@
 
 A small interactive workbench on top of Verdict: connect an agent, import a suite, run tasks live, inspect results, and compare versions.
 
-- **Navbar + public registry:** persistent top navigation lists public agents directly; `/agents` is the public directory of all agents with pass rate, judge average, and last run
+- **Navbar + public registry:** persistent top navigation lists public agents directly, plus a `/methodology` page that explains the contract, checks, judge rubric, batch/compare model, and how registry metrics are calculated; `/agents` is the public directory of all agents with pass rate, judge average, and last run
 - **Home (`/`):** public publish page for any HTTP agent (endpoint URL, server-held API key, auth header/scheme, JSON or SSE stream transport) with the agent contract inline; public submissions return a one-time owner token stored in the browser
 - **Per-agent public workspaces (`/agents/<agent_id>/...`):** Overview (`/agents/<id>`), **Tasks**, **Run & Inspect**, **Runs**, **Compare**, **Batch**; every workspace and its results are public, and agents/suites/tasks/runs/batches are never mixed across agents
-- **Public read, owner/admin writes:** reads and single public runs stay open; connecting via `/api/agents/submit` is public (rate-limited per IP) and returns a one-time owner token (hashed at rest). Owners manage only their own agent's edit/delete, suite import, custom tasks, run deletion, and batches via `X-Agent-Owner-Tokens`. When `WORKBENCH_ADMIN_KEY` is set, `X-Workbench-Key` unlocks every mutation from the navbar.
+- **Public read, owner/admin writes:** reads and judge-free single runs stay open; judge-scored single runs require the agent owner token or admin key. Connecting via `/api/agents/submit` is public (rate-limited per IP) and returns a one-time owner token (hashed at rest). Owners manage only their own agent's edit/delete, suite import, custom tasks, run deletion, and batches via `X-Agent-Owner-Tokens`; the agent page's **Owner Token** button lets an owner enter that token on another browser/device. When `WORKBENCH_ADMIN_KEY` is set, `X-Workbench-Key` unlocks every mutation from the navbar.
 - **Suites:** import suite JSON files (tasks, declarative checks, tiers, optional LLM judge rubric) and manage imported suites
 - **Tasks:** filter by suite/category, search, add and delete custom tasks
 - **Run & inspect:** run one task live through the selected agent; inspect deterministic metrics, judge rubric/rationales, trace steps, and output
@@ -19,6 +19,7 @@ A small interactive workbench on top of Verdict: connect an agent, import a suit
 |---|---|
 | `/` | Home ? connect an agent and read the contract |
 | `/agents` | Public directory of all agents with public pass rate / judge metrics |
+| `/methodology` | How Verdict scores agents: contract, checks, judge rubric, batches/compare, registry metrics |
 | `/agents/{agent_id}` | Public agent overview ? description, website link, stats, latest runs/batches |
 | `/agents/{agent_id}/tasks` | Agent suites, suite JSON import, task library, custom tasks (e.g. `/agents/roamly-ai/tasks`) |
 | `/agents/{agent_id}/run` | Run a task live and inspect trace, checks, and judge |
@@ -194,6 +195,7 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `GET` | `/health` | Service status + judge availability |
 | `GET` | `/api/config` | Limits + judge availability + storage backend + `admin_required` |
 | `GET` | `/api/admin/verify` | Validate the admin key (`X-Workbench-Key`) |
+| `GET` | `/api/agents/{id}/verify-owner` | Validate an owner token for one agent (`X-Agent-Owner-Tokens`) |
 | `GET` | `/api/agents` | Connected agents with per-agent suite/task/run counts (secrets redacted) |
 | `GET` | `/api/agents/{id}` | Single agent details + counts |
 | `POST` | `/api/agents/submit` | Public agent submission (rate-limited per IP) ? returns a one-time `owner_token` and its public workspace |
@@ -208,7 +210,7 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `POST` | `/api/tasks` | Add a custom task (`agent_id` required) |
 | `DELETE` | `/api/tasks/{id}` | Delete a custom task |
 | `GET` | `/api/runs?agent_id=&limit=` | Saved run summaries (filtered by agent) |
-| `POST` | `/api/runs` | Run one task live (`task_id`, `suite`, `agent_id`, optional judge; agent must own the task) |
+| `POST` | `/api/runs` | Run one task live (`task_id`, `suite`, `agent_id`, optional judge; agent must own the task; judge scoring requires owner token or admin key when `WORKBENCH_ADMIN_KEY` is set) |
 | `GET` | `/api/runs/{id}` | Full saved run (trace, metrics, output) |
 | `DELETE` | `/api/runs/{id}` | Delete a saved run |
 | `GET` | `/api/compare?baseline=&candidate=` | Verdict comparison report |
@@ -218,7 +220,7 @@ Vite proxies `/api` and `/health` to `http://127.0.0.1:8000` in local dev. For a
 | `POST` | `/api/batches/{id}/cancel` | Request cancellation of a running/queued batch |
 | `DELETE` | `/api/batches/{id}` | Delete a completed/cancelled/failed batch record (task runs stay) |
 
-Agent and judge API keys stay on the server. Live runs are protected by in-memory per-IP/hour and global/hour limits plus a max-concurrency gate. Public submissions are rate-limited per IP (`WORKBENCH_SUBMISSIONS_PER_HOUR`, default 5) and the owner token is stored only as a SHA-256 hash; the plaintext token is returned once. Per-agent mutation endpoints (edit/delete agent, test connection, suite import/delete, custom task create/delete, run deletion, batches/cancel/delete) require either the matching owner token in `X-Agent-Owner-Tokens` (comma-separated list allowed) or the admin key in `X-Workbench-Key` when `WORKBENCH_ADMIN_KEY` is set. Reads and single task runs stay public.
+Agent and judge API keys stay on the server. Live runs are protected by in-memory per-IP/hour and global/hour limits plus a max-concurrency gate. Public submissions are rate-limited per IP (`WORKBENCH_SUBMISSIONS_PER_HOUR`, default 5) and the owner token is stored only as a SHA-256 hash; the plaintext token is returned once. Per-agent mutation endpoints (edit/delete agent, test connection, suite import/delete, custom task create/delete, run deletion, batches/cancel/delete) require either the matching owner token in `X-Agent-Owner-Tokens` (comma-separated list allowed) or the admin key in `X-Workbench-Key` when `WORKBENCH_ADMIN_KEY` is set. Reads and judge-free single task runs stay public; judge-scored single runs follow the same owner/admin requirement. Requests authenticated with the admin key skip the hourly per-IP demo-wide run/batch limits (the one-active-run and one-active-batch concurrency gates still apply). Agent HTTP requests retry briefly on gateway or connection errors (free-tier cold starts) before recording a failed run.
 
 All state lives in a portable `records` table managed by SQLAlchemy:
 

@@ -38,6 +38,7 @@ plain JSON instead, that JSON is parsed with the non-streaming contract.
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import os
@@ -52,6 +53,18 @@ import httpx
 from verdict.schemas import Step, Task, ToolCall, Trace
 
 _MISSING = object()
+
+# Free-tier hosts (e.g. Render) can return a brief 502/503 while an instance
+# wakes from sleep. Retry only gateway/connect failures so a cold start does
+# not turn into a failed eval run; real agent errors still fail fast.
+DEFAULT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0, 10.0, 20.0, 30.0)
+_RETRYABLE_STATUS_CODES = {502, 503, 504}
+
+
+def _is_retryable_error(exc: Exception) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code in _RETRYABLE_STATUS_CODES
+    return isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
 
 
 def validate_agent_url(url: str, *, resolve: bool = False) -> str:
@@ -104,6 +117,7 @@ class HttpAgent:
         stream: bool = False,
         timeout: float = 180.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        retry_delays: tuple[float, ...] | None = None,
     ) -> None:
         self.base_url = validate_agent_url(base_url, resolve=True)
         self.name = name
@@ -113,6 +127,7 @@ class HttpAgent:
         self.stream = stream
         self.timeout = timeout
         self._transport = transport
+        self.retry_delays = DEFAULT_RETRY_DELAYS if retry_delays is None else retry_delays
         self._client: httpx.AsyncClient | None = None
 
     def _get_client(self) -> httpx.AsyncClient:
@@ -142,26 +157,32 @@ class HttpAgent:
             "expected": task.expected,
             "metadata": task.metadata,
         }
-        try:
-            client = self._get_client()
-            if self.stream:
-                return await self._run_stream(client, payload, headers, task, started)
-            response = await client.post(self.base_url, json=payload, headers=headers)
-            response.raise_for_status()
-            data: Any = response.json()
-            return self._trace_from_json_payload(task, data, started=started)
-        except Exception as exc:
-            elapsed_ms = int((time.perf_counter() - started) * 1000)
-            error = f"{type(exc).__name__}: {exc}"
-            return Trace(
-                task_id=task.id,
-                input=task.input,
-                output=None,
-                expected=task.expected,
-                steps=[Step(name="agent_request", status="error", error=error)],
-                latency_ms=elapsed_ms,
-                metadata={"base_url": self.base_url, "stream": self.stream, "error": error},
-            )
+        attempts = len(self.retry_delays) + 1
+        for attempt in range(attempts):
+            try:
+                client = self._get_client()
+                if self.stream:
+                    return await self._run_stream(client, payload, headers, task, started)
+                response = await client.post(self.base_url, json=payload, headers=headers)
+                response.raise_for_status()
+                data: Any = response.json()
+                return self._trace_from_json_payload(task, data, started=started)
+            except Exception as exc:
+                if _is_retryable_error(exc) and attempt < attempts - 1:
+                    await asyncio.sleep(self.retry_delays[attempt])
+                    continue
+                elapsed_ms = int((time.perf_counter() - started) * 1000)
+                error = f"{type(exc).__name__}: {exc}"
+                return Trace(
+                    task_id=task.id,
+                    input=task.input,
+                    output=None,
+                    expected=task.expected,
+                    steps=[Step(name="agent_request", status="error", error=error)],
+                    latency_ms=elapsed_ms,
+                    metadata={"base_url": self.base_url, "stream": self.stream, "error": error},
+                )
+        raise AssertionError("unreachable")  # pragma: no cover
 
     def _trace_from_json_payload(
         self,

@@ -339,3 +339,71 @@ def test_http_agent_stream_falls_back_to_json_and_requires_complete(monkeypatch)
     failed = asyncio.run(incomplete_agent.run(_task()))
     assert failed.output is None
     assert "without a complete event" in failed.metadata["error"]
+
+
+def test_http_agent_retries_transient_gateway_errors(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(502, text="Bad Gateway")
+        return httpx.Response(200, json={"output": {"answer": "recovered"}})
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        transport=_transport(handler),
+        retry_delays=(0, 0, 0),
+    )
+    trace = asyncio.run(agent.run(_task()))
+
+    assert calls["n"] == 3
+    assert trace.output == {"answer": "recovered"}
+    assert trace.steps == []
+
+
+def test_http_agent_does_not_retry_client_errors(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(401, json={"detail": "nope"})
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        transport=_transport(handler),
+        retry_delays=(0, 0, 0),
+    )
+    trace = asyncio.run(agent.run(_task()))
+
+    assert calls["n"] == 1
+    assert trace.output is None
+    assert "401" in trace.metadata["error"]
+
+
+def test_http_agent_stream_retries_gateway_errors(monkeypatch) -> None:
+    monkeypatch.setenv("WORKBENCH_ALLOW_PRIVATE_AGENT_URLS", "true")
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(503, text="Service Unavailable")
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content='data: {"event":"complete","result":{"output":{"answer":"streamed"}}}\n\n',
+        )
+
+    agent = HttpAgent(
+        "https://recipes.example.test/evaluate",
+        stream=True,
+        transport=_transport(handler),
+        retry_delays=(0, 0),
+    )
+    trace = asyncio.run(agent.run(_task()))
+
+    assert calls["n"] == 2
+    assert trace.output == {"answer": "streamed"}

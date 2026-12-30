@@ -10,9 +10,11 @@ import { errorMessage, pickDefaultTask, taskRef } from '../utils';
 export function AgentRunTab({
   agent,
   config,
+  canEdit,
 }: {
   agent: AgentInfo;
   config: ConfigResponse | null;
+  canEdit: boolean;
 }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,8 +39,8 @@ export function AgentRunTab({
   const [inspecting, setInspecting] = useState(false);
 
   useEffect(() => {
-    setJudgeEnabled(Boolean(config?.judge_available));
-  }, [config?.judge_available]);
+    setJudgeEnabled(Boolean(canEdit) && Boolean(config?.judge_available));
+  }, [config?.judge_available, canEdit]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,7 +129,8 @@ export function AgentRunTab({
   const selectedSuite = selectedTask
     ? suites.find((suite) => suite.id === selectedTask.suite) || null
     : null;
-  const judgeAvailable = Boolean(config?.judge_available) && Boolean(selectedSuite?.has_judge);
+  const judgeAvailable =
+    Boolean(canEdit) && Boolean(config?.judge_available) && Boolean(selectedSuite?.has_judge);
   const judgeActive = judgeEnabled && judgeAvailable;
 
   const selectTask = (ref: string) => {
@@ -339,11 +342,13 @@ export function AgentRunTab({
                   />
                   <span>
                     LLM Judge
-                    {config && !config.judge_available
-                      ? ' (no key)'
-                      : judgeAvailable
-                        ? ' (rubric)'
-                        : ' (none)'}
+                    {!canEdit
+                      ? ' (owner/admin)'
+                      : config && !config.judge_available
+                        ? ' (no key)'
+                        : judgeAvailable
+                          ? ' (rubric)'
+                          : ' (none)'}
                   </span>
                 </span>
               </label>
