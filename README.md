@@ -1,11 +1,17 @@
-# Verdict
+<p align="center">
+  <img src="workbench/frontend/public/verdict-mark.svg" width="84" height="84" alt="Verdict logo" />
+</p>
 
-An agent-agnostic evaluation harness for LLM agents: connect an HTTP agent, import a task suite, run it, inspect traces/metrics/judge scores, then compare versions.
+<h1 align="center">Verdict</h1>
 
-[![CI](https://github.com/powerxranger/verdict/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/powerxranger/verdict/actions/workflows/ci.yml)
-[![Live workbench](https://img.shields.io/badge/Live_workbench-Visit-4F46E5?style=flat-square)](https://verdict-workbench.vercel.app)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+<p align="center">An agent-agnostic evaluation harness for LLM agents: connect an HTTP agent, import a task suite, run it, inspect traces/metrics/judge scores, then compare versions.</p>
+
+<p align="center">
+  <a href="https://github.com/powerxranger/verdict/actions/workflows/ci.yml"><img src="https://github.com/powerxranger/verdict/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
+  <a href="https://verdict-workbench.vercel.app"><img src="https://img.shields.io/badge/Live_workbench-Visit-2F5D4A?style=flat-square" alt="Live workbench" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
+</p>
 
 Verdict contains no agent-specific adapters, suites, or rubrics in the codebase. Agents are connected through the Workbench (or CLI) over a generic JSON / SSE HTTP contract, and suites — tasks, declarative checks, tiers, judge rubric — are imported as JSON through the UI. The live demo connects Roamly AI through that flow; its eval endpoint and suite file live in the [Roamly repo](https://github.com/powerxranger/roamly-ai/tree/main/eval). Three deterministic reference agents ? [Recipe Agent](https://github.com/powerxranger/recipe-agent), [Support Agent](https://github.com/powerxranger/support-agent), and [Study Agent](https://github.com/powerxranger/study-agent) ? prove portability through the same UI contract. See [DEMO.md](DEMO.md) for the interview walkthrough.
 

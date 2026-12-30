@@ -1,3 +1,5 @@
+import { BrandMark } from './BrandMark';
+
 export function Loader({
   label = 'Loading...',
   detail,
@@ -12,7 +14,9 @@ export function Loader({
       <div className="loader-visual" aria-hidden="true">
         <span className="loader-ring ring-one" />
         <span className="loader-ring ring-two" />
-        <span className="loader-core">V</span>
+        <span className="loader-core">
+          <BrandMark />
+        </span>
       </div>
       <div className="loader-copy">
         <div className="loader-label">{label}</div>

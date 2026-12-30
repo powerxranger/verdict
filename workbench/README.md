@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/public/verdict-mark.svg" width="64" height="64" alt="Verdict mark" />
+</p>
+
 # Verdict Eval Workbench
 
 A small interactive workbench on top of Verdict: connect an agent, import a suite, run tasks live, inspect results, and compare versions.

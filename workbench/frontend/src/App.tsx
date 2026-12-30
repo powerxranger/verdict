@@ -11,6 +11,7 @@ import { getOwnedAgentIds, hasAdminKey, setAdminKey, workbenchApi } from './api'
 import type { AgentInfo, ConfigResponse } from './types';
 import { errorMessage } from './utils';
 import { Loader } from './components/Loader';
+import { BrandMark } from './components/BrandMark';
 import { AdminModal } from './components/AdminModal';
 import { HomePage } from './pages/HomePage';
 import { AgentPage } from './pages/AgentPage';
@@ -123,9 +124,7 @@ export default function App() {
     <div className="app-shell">
       <header className="navbar">
         <Link to="/" className="navbar-brand">
-          <span className="brand-mark" aria-hidden="true">
-            V
-          </span>
+          <BrandMark className="brand-mark" />
           <span>Verdict</span>
         </Link>
         <nav className="navbar-links" aria-label="Primary navigation">
