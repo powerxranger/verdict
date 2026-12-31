@@ -467,6 +467,12 @@ def test_run_imported_suite_with_checks_and_judge(tmp_path: Path, monkeypatch) -
     history = client.get("/api/runs").json()["runs"]
     assert [item["id"] for item in history] == [candidate["id"], record["id"]]
     assert history[0]["task_suite"] == "recipe-eval-suite"
+    assert all("result" not in item for item in history)
+    limited = client.get(
+        "/api/runs", params={"agent_id": "recipe-agent", "limit": 1}
+    ).json()["runs"]
+    assert [item["id"] for item in limited] == [candidate["id"]]
+    assert client.get("/api/runs", params={"agent_id": "other-agent"}).json()["runs"] == []
     detail = client.get(f"/api/runs/{record['id']}")
     assert detail.status_code == 200
     assert detail.json()["label"] == "baseline"

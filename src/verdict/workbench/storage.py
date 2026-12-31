@@ -29,6 +29,7 @@ from sqlalchemy import (
     delete as sa_delete,
     insert,
     select,
+    text,
     update,
 )
 from sqlalchemy.engine import Engine
@@ -265,25 +266,94 @@ class WorkbenchStorage:
     def get_run(self, run_id: str) -> dict[str, Any] | None:
         return self.get("run", run_id)
 
-    def list_runs(self) -> list[dict[str, Any]]:
+    @staticmethod
+    def _run_summary(record: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": record.get("id"),
+            "label": record.get("label"),
+            "created_at": record.get("created_at"),
+            "task_id": record.get("task_id"),
+            "task_suite": record.get("task_suite"),
+            "batch_id": record.get("batch_id"),
+            "task_prompt": record.get("task_prompt"),
+            "agent_id": record.get("agent_id"),
+            "agent_name": record.get("agent_name", record.get("agent")),
+            "judge": record.get("judge"),
+            "summary": record.get("summary"),
+        }
+
+    def list_runs(
+        self,
+        *,
+        agent_id: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return lightweight run summaries ordered newest first.
+
+        Full result/trace payloads stay in the database unless a single run is
+        requested via :meth:`get_run`. On Postgres the projection, filtering,
+        ordering and limit all run in SQL so list views never ship every trace
+        JSON over the wire (Neon's free plan meters database egress).
+        """
+        if self.engine.dialect.name == "postgresql":
+            return [
+                self._run_summary(record)
+                for record in self._list_runs_postgres(agent_id=agent_id, limit=limit)
+            ]
+
+        records = self.list("run")
+        if agent_id:
+            records = [item for item in records if item.get("agent_id") == agent_id]
+        summaries = [self._run_summary(item) for item in records]
+        summaries.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+        return summaries[:limit] if limit is not None else summaries
+
+    def _list_runs_postgres(
+        self,
+        *,
+        agent_id: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses = ["r.kind = 'run'"]
+        params: dict[str, Any] = {}
+        if agent_id:
+            clauses.append("r.payload::jsonb ->> 'agent_id' = :agent_id")
+            params["agent_id"] = agent_id
+        limit_clause = ""
+        if limit is not None:
+            limit_clause = "LIMIT :limit"
+            params["limit"] = int(limit)
+        query = text(
+            "SELECT jsonb_build_object("
+            "'id', r.payload::jsonb -> 'id', "
+            "'label', r.payload::jsonb -> 'label', "
+            "'created_at', COALESCE(r.payload::jsonb -> 'created_at', to_jsonb(r.created_at)), "
+            "'task_id', r.payload::jsonb -> 'task_id', "
+            "'task_suite', r.payload::jsonb -> 'task_suite', "
+            "'batch_id', r.payload::jsonb -> 'batch_id', "
+            "'task_prompt', r.payload::jsonb -> 'task_prompt', "
+            "'agent_id', r.payload::jsonb -> 'agent_id', "
+            "'agent_name', COALESCE(r.payload::jsonb -> 'agent_name', r.payload::jsonb -> 'agent'), "
+            "'judge', r.payload::jsonb -> 'judge', "
+            "'summary', r.payload::jsonb -> 'summary'"
+            ") AS summary "
+            "FROM records r "
+            f"WHERE {' AND '.join(clauses)} "
+            "ORDER BY r.created_at DESC, r.id ASC "
+            f"{limit_clause}"
+        )
+        with self.engine.connect() as conn:
+            rows = conn.execute(query, params).all()
         records: list[dict[str, Any]] = []
-        for record in self.list("run"):
-            records.append(
-                {
-                    "id": record.get("id"),
-                    "label": record.get("label"),
-                    "created_at": record.get("created_at"),
-                    "task_id": record.get("task_id"),
-                    "task_suite": record.get("task_suite"),
-                    "batch_id": record.get("batch_id"),
-                    "task_prompt": record.get("task_prompt"),
-                    "agent_id": record.get("agent_id"),
-                    "agent_name": record.get("agent_name", record.get("agent")),
-                    "judge": record.get("judge"),
-                    "summary": record.get("summary"),
-                }
-            )
-        records.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+        for row in rows:
+            value = row[0]
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value)
+                except (TypeError, json.JSONDecodeError):
+                    continue
+            if isinstance(value, dict):
+                records.append(value)
         return records
 
     # ---- batches ----

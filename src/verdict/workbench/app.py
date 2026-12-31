@@ -569,7 +569,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         agent_id = str(entry.get("id"))
         suites = [item for item in store.list_suites() if item.get("agent_id") == agent_id]
         custom = [item for item in store.list_custom() if item.get("agent_id") == agent_id]
-        runs = [item for item in store.list_runs() if item.get("agent_id") == agent_id]
+        runs = store.list_runs(agent_id=agent_id)
         all_passed = sum(1 for item in runs if (item.get("summary") or {}).get("passed"))
         all_judge_scores = [
             float((item.get("summary") or {})["judge_score_5"])
@@ -1102,10 +1102,8 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
         limit: int = Query(default=50, ge=1, le=200),
         agent_id: str | None = None,
     ) -> dict[str, Any]:
-        runs = store.list_runs()
-        if agent_id:
-            runs = [item for item in runs if item.get("agent_id") == agent_id]
-        return {"runs": runs[:limit]}
+        runs = store.list_runs(agent_id=agent_id or None, limit=limit)
+        return {"runs": runs}
 
     @app.get("/api/runs/{run_id}")
     async def get_run(run_id: str) -> dict[str, Any]:

@@ -75,6 +75,45 @@ def test_storage_crud_upsert_and_persistence(tmp_path: Path, monkeypatch) -> Non
     assert [item["id"] for item in reopened.list_custom()] == ["task-1"]
 
 
+def test_list_runs_returns_light_summaries_with_filters(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("WORKBENCH_ENCRYPTION_KEY", raising=False)
+    storage = WorkbenchStorage(tmp_path)
+    records = [
+        ("run-old", "agent-a", "2026-01-01T00:00:00+00:00", "old"),
+        ("run-new", "agent-a", "2026-01-03T00:00:00+00:00", "new"),
+        ("run-mid", "agent-b", "2026-01-02T00:00:00+00:00", "mid"),
+    ]
+    for run_id, agent_id, created_at, label in records:
+        storage.save_run(
+            {
+                "id": run_id,
+                "label": label,
+                "created_at": created_at,
+                "task_id": f"task-{run_id}",
+                "task_suite": "suite-1",
+                "batch_id": "batch-1" if run_id == "run-new" else None,
+                "task_prompt": "hello",
+                "agent_id": agent_id,
+                "agent_name": f"Name {agent_id}",
+                "judge": True,
+                "summary": {"passed": True},
+                "result": {"trace": {"output": "x" * 5000}},
+            }
+        )
+
+    listed = storage.list_runs()
+    assert [item["id"] for item in listed] == ["run-new", "run-mid", "run-old"]
+    assert all("result" not in item for item in listed)
+    assert listed[0]["batch_id"] == "batch-1"
+    assert listed[0]["summary"] == {"passed": True}
+    assert [item["id"] for item in storage.list_runs(agent_id="agent-a")] == ["run-new", "run-old"]
+    assert [item["id"] for item in storage.list_runs(limit=2)] == ["run-new", "run-mid"]
+    assert [item["id"] for item in storage.list_runs(agent_id="agent-a", limit=1)] == ["run-new"]
+    # Listing never strips the stored detail payload.
+    assert "result" in storage.get_run("run-new")
+
+
 def test_agent_api_keys_are_encrypted_at_rest(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
     key = Fernet.generate_key().decode()
