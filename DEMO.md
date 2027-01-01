@@ -32,8 +32,8 @@
 
 ### 2. Public directory (`/agents`)
 - Two public agents:
-  - **Roamly AI** — `SSE`, `Auth`, 1 suite, 26 tasks, 52 total runs, **81% pass rate (21/26 on the latest full batch, +2 tasks vs the previous 19/26)**, judge avg **3.71 / 5**, **Visit website ↗** to the live Roamly app.
-  - **Recipe Agent** — `SSE`, 1 suite, 8 tasks, 8 total runs, **100% pass rate (8/8 on the latest full batch)**, judge avg **4.13 / 5**.
+  - **Roamly AI** — `SSE`, `Auth`, 1 suite, 26 tasks, 54 total runs (grows with live judge-free demo runs), **81% pass rate (21/26 on the latest full batch, +2 tasks vs the previous 19/26)**, judge avg **3.71 / 5**, **Visit website ↗** to the live Roamly app.
+  - **Recipe Agent** — `SSE`, 1 suite, 8 tasks, 9 total runs (8 full-batch + live demo runs), **100% pass rate (8/8 on the latest full batch)**, judge avg **4.13 / 5**.
 - Search by name/description/endpoint, sort by Pass Rate / Judge Avg / runs / last run, and filter by SSE/JSON transport and access.
 - Link to **How scoring works →** (`/methodology`).
 - Talking point: *"Same registry, same metrics, two very different agents. The headline is the latest full-suite batch, and the delta versus the previous full batch sits right next to it — so run-to-run variance is visible, not hidden."*
@@ -47,10 +47,10 @@
 
 ### 4. Roamly public workspace (`/agents/roamly-ai`)
 - **Four tabs:** `Overview · Tasks · Runs · Batches`.
-- **Overview:** description, **Visit Website ↗** to the live Roamly app, public stats (1 suite · 26 tasks · 52 total runs · 81% on latest full batch with `+2 tasks vs previous full batch (19/26)` · judge 3.71), **Run a Task** CTA, latest runs, latest batches.
+- **Overview:** description, **Visit Website ↗** to the live Roamly app, public stats (1 suite · 26 tasks · 54 total runs · 81% on latest full batch with `+2 tasks vs previous full batch (19/26)` · judge 3.71), **Run a Task** CTA, latest runs, latest batches.
 - **Tasks:** `roamly-travel` suite (26 tasks, judge rubric), task library with search/filter. Clicking any task opens the focused **Run & Inspect** workspace with Tasks still highlighted; **All Tasks** (and the sidebar on desktop) takes you back to the library.
 - **Run & Inspect:** task sidebar + task prompt + a compact run bar (Agent · Judge · Run Label · Run Task). As a public visitor the judge checkbox is disabled with an **(owner)** hint — run a task judge-free for free. Click **Owner Token** on the agent page, paste Roamly's owner token, and judge, Edit, Batch, and Delete unlock. After a run: result-first view with **Run Result** header (Pass/Fail · Deterministic checks · Judge · latency · cost · Compare · Export JSON), and `Metrics & Judge | Trace | Response` sub-tabs — SSE trace (`router → flights/hotels/weather/itinerary`), deterministic checks, judge rubric, generic response viewer.
-- **Runs:** header stats from the latest 200 fetched runs (`40 passed (77%) · Judge avg 3.67 / 5`; the registry headline uses the latest full-suite batch), **History | Compare** toggle. History rows have **Inspect**, **Compare**, and (owner only) **Delete**. Compare auto-runs for the selected pair and updates as you change Baseline/Candidate; deep links like `/agents/roamly-ai/compare?baseline=<run>&candidate=<run>` (or the **Compare** button on any run result) open pre-filled and compared.
+- **Runs:** header stats from the latest 200 fetched runs (`42 passed (78%) · Judge avg 3.67 / 5` at demo prep — grows with public judge-free runs; the registry headline uses the latest full-suite batch), **History | Compare** toggle. History rows have **Inspect**, **Compare**, and (owner only) **Delete**. Compare auto-runs for the selected pair and updates as you change Baseline/Candidate; deep links like `/agents/roamly-ai/compare?baseline=<run>&candidate=<run>` (or the **Compare** button on any run result) open pre-filled and compared.
 - **Batches:** latest full 26-task batch **21/26 passed (80.8%), judge avg 3.71**; previous full batch **19/26 passed (73.1%), judge avg 3.63** is kept in history (lean canonical suite: 15 plans, 5 multi-turn, 6 routing/advice/infeasible cases; includes plan review + one-shot repair and hotel/transit consistency guards); live progress, per-task inspect.
 
 ### 5. Recipe Agent workspace (`/agents/recipe-agent`) — fast, deterministic, free
@@ -59,7 +59,7 @@
 - **Runs → Compare:** the latest pair auto-compares immediately in the same Runs tab — no extra tab hop.
 - **Batches:** full 8-task suite **8/8 passed, judge avg 4.13** (smoke/targeted test batches were pruned in the 2027-01-01 cleanup).
 - Talking point: *"Exact same four-tab loop, checks, judge, batches, and compare — built in a separate repo and deployed as an independent service with zero Verdict code changes."*
-- **Registry snapshot:** Roamly 21/26 on its latest full batch (80.8%, judge 3.71; previous full batch 19/26, judge 3.63; 52 total runs) · Recipe 8/8 on its latest full batch (100%, judge 4.13; 8 total runs).
+- **Registry snapshot:** Roamly 21/26 on its latest full batch (80.8%, judge 3.71; previous full batch 19/26, judge 3.63; 54 total runs) · Recipe 8/8 on its latest full batch (100%, judge 4.13; 9 total runs). Total-run counters grow with public judge-free demo runs; pass rate and judge avg always describe the latest full-suite batch.
 
 ### 6. If they ask: "Can you add another agent?"
 Yes — live, in about two minutes, with zero Verdict code changes. We keep two extra deterministic agents ready for exactly this:
