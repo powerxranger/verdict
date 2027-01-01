@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { workbenchApi } from '../api';
 import type { AgentInfo, BatchListItem, RunListItem } from '../types';
-import { formatDate, formatMs, formatScore } from '../format';
+import { formatDate, formatMs, formatScore, previousFullBatchDelta } from '../format';
 import { errorMessage } from '../utils';
 
 export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
@@ -33,6 +33,7 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
 
   const passPct = agent.pass_rate != null ? Math.round(agent.pass_rate * 100) : null;
   const judgeValue = agent.judge_avg_5 != null ? agent.judge_avg_5.toFixed(2) : null;
+  const batchDelta = previousFullBatchDelta(agent);
 
   return (
     <div className="agent-tab-stack">
@@ -90,6 +91,9 @@ export function AgentOverviewTab({ agent }: { agent: AgentInfo }) {
                   }}
                 />
               </div>
+              {batchDelta && (
+                <span className={`score-delta ${batchDelta.tone}`}>{batchDelta.label}</span>
+              )}
             </div>
             <div className="score-block">
               <span className="score-label">Judge Avg</span>

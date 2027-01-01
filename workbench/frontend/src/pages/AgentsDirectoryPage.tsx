@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AgentInfo } from '../types';
-import { formatDate, formatScore } from '../format';
+import { formatDate, formatScore, previousFullBatchDelta } from '../format';
 import { AgentMonogram } from '../components/AgentMonogram';
 
 type SortKey = 'default' | 'name' | 'pass_rate' | 'judge' | 'runs' | 'last_run';
@@ -35,6 +35,12 @@ function compareLastRun(a: AgentInfo, b: AgentInfo): number {
 
 function byName(a: AgentInfo, b: AgentInfo): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+}
+
+function BatchDelta({ agent }: { agent: AgentInfo }) {
+  const delta = previousFullBatchDelta(agent);
+  if (!delta) return null;
+  return <span className={`stat-delta ${delta.tone}`}>{delta.label}</span>;
 }
 
 function sortAgents(agents: AgentInfo[], sort: SortKey): AgentInfo[] {
@@ -262,6 +268,7 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
                           />
                         </span>
                       )}
+                      <BatchDelta agent={agent} />
                     </div>
                     <div className="stat-highlight">
                       <span>Judge Avg</span>

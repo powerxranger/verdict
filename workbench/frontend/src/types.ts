@@ -217,6 +217,15 @@ export interface CreateTaskPayload {
   metadata?: Record<string, unknown>;
 }
 
+export interface PreviousFullBatchStats {
+  id: string;
+  created_at?: string | null;
+  run_count: number;
+  passed_runs: number;
+  pass_rate?: number | null;
+  judge_avg_5?: number | null;
+}
+
 export interface AgentInfo {
   id: string;
   name: string;
@@ -240,6 +249,7 @@ export interface AgentInfo {
   stats_basis?: 'latest_full_batch' | 'all_runs';
   latest_batch_id?: string | null;
   latest_batch_at?: string | null;
+  previous_full_batch?: PreviousFullBatchStats | null;
 }
 
 export interface AgentsResponse {

@@ -537,17 +537,36 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             if not agent_id or item.get("agent_id") == agent_id
         ]
 
+    @staticmethod
+    def _batch_headline_stats(batch: dict[str, Any]) -> dict[str, Any]:
+        results = [item for item in (batch.get("results") or []) if isinstance(item, dict)]
+        run_count = len(results)
+        passed_runs = sum(1 for item in results if item.get("passed"))
+        judge_scores = [
+            float(item["judge_score_5"])
+            for item in results
+            if isinstance(item.get("judge_score_5"), (int, float))
+        ]
+        return {
+            "id": batch.get("id"),
+            "created_at": batch.get("created_at"),
+            "run_count": run_count,
+            "passed_runs": passed_runs,
+            "pass_rate": (passed_runs / run_count) if run_count else None,
+            "judge_avg_5": (sum(judge_scores) / len(judge_scores)) if judge_scores else None,
+        }
+
     def _latest_full_batch_stats(
         agent_id: str, suites: list[dict[str, Any]]
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-        """Latest completed full-suite batch and latest judged full-suite batch."""
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
+        """Latest completed full-suite batch, latest judged full-suite batch, previous full-suite batch."""
         suite_sizes = {
             str(item.get("id")): len(item.get("tasks") or [])
             for item in suites
             if item.get("id")
         }
         if not suite_sizes:
-            return None, None
+            return None, None, None
         full: list[dict[str, Any]] = []
         for batch in store.list_batches():
             if str(batch.get("agent_id") or "") != agent_id:
@@ -560,10 +579,11 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 continue
             full.append(batch)
         if not full:
-            return None, None
+            return None, None, None
         full.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
         judged = next((batch for batch in full if batch.get("judge")), None)
-        return full[0], judged
+        previous = full[1] if len(full) > 1 else None
+        return full[0], judged, previous
 
     def _agent_payload(entry: dict[str, Any]) -> dict[str, Any]:
         agent_id = str(entry.get("id"))
@@ -576,7 +596,7 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
             for item in runs
             if isinstance((item.get("summary") or {}).get("judge_score_5"), (int, float))
         ]
-        headline_batch, judged_batch = _latest_full_batch_stats(agent_id, suites)
+        headline_batch, judged_batch, previous_batch = _latest_full_batch_stats(agent_id, suites)
         stats_basis = "all_runs"
         run_count = len(runs)
         passed_runs = all_passed
@@ -612,6 +632,11 @@ def create_app(*, data_dir: Path | None = None) -> FastAPI:
                 "stats_basis": stats_basis,
                 "latest_batch_id": headline_batch.get("id") if headline_batch else None,
                 "latest_batch_at": headline_batch.get("created_at") if headline_batch else None,
+                "previous_full_batch": (
+                    _batch_headline_stats(previous_batch)
+                    if headline_batch is not None and previous_batch is not None
+                    else None
+                ),
             }
         )
         return payload

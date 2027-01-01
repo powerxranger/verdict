@@ -1283,6 +1283,7 @@ def test_public_stats_follow_latest_full_suite_batch(tmp_path: Path, monkeypatch
         assert stats["pass_rate"] == 0.0
         assert stats["total_run_count"] == 1
         assert stats["latest_batch_id"] is None
+        assert stats["previous_full_batch"] is None
 
         # A full-suite batch becomes the headline and ignores the old failed run.
         _install_fake_http_agent(
@@ -1303,6 +1304,7 @@ def test_public_stats_follow_latest_full_suite_batch(tmp_path: Path, monkeypatch
         assert stats["pass_rate"] == 1.0
         assert stats["total_run_count"] == 3
         assert stats["latest_batch_id"] == full["id"]
+        assert stats["previous_full_batch"] is None
 
         # A smoke tier (partial) batch does not replace the full-suite headline.
         time.sleep(0.1)
@@ -1343,3 +1345,10 @@ def test_public_stats_follow_latest_full_suite_batch(tmp_path: Path, monkeypatch
         assert stats["pass_rate"] == 0.5
         assert stats["total_run_count"] == 6
         assert stats["latest_batch_id"] == second["id"]
+        previous = stats["previous_full_batch"]
+        assert previous is not None
+        assert previous["id"] == full["id"]
+        assert previous["run_count"] == 2
+        assert previous["passed_runs"] == 2
+        assert previous["pass_rate"] == 1.0
+        assert previous["judge_avg_5"] is None
