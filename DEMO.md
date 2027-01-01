@@ -32,11 +32,11 @@
 
 ### 2. Public directory (`/agents`)
 - Two public agents:
-  - **Roamly AI** — `SSE`, `Auth`, 1 suite, 26 tasks, 403 total runs, **81% pass rate (21/26 on the latest full batch)**, judge avg **3.71 / 5**, **Visit website ↗** to the live Roamly app.
-  - **Recipe Agent** — `SSE`, 1 suite, 8 tasks, 12 total runs, **100% pass rate (8/8 on the latest full batch)**, judge avg **4.13 / 5**.
+  - **Roamly AI** — `SSE`, `Auth`, 1 suite, 26 tasks, 52 total runs, **81% pass rate (21/26 on the latest full batch, +2 tasks vs the previous 19/26)**, judge avg **3.71 / 5**, **Visit website ↗** to the live Roamly app.
+  - **Recipe Agent** — `SSE`, 1 suite, 8 tasks, 8 total runs, **100% pass rate (8/8 on the latest full batch)**, judge avg **4.13 / 5**.
 - Search by name/description/endpoint, sort by Pass Rate / Judge Avg / runs / last run, and filter by SSE/JSON transport and access.
 - Link to **How scoring works →** (`/methodology`).
-- Talking point: *"Same registry, same metrics, two very different agents."*
+- Talking point: *"Same registry, same metrics, two very different agents. The headline is the latest full-suite batch, and the delta versus the previous full batch sits right next to it — so run-to-run variance is visible, not hidden."*
 
 ### 3. Methodology (`/methodology`)
 - Contract: one POST, JSON or SSE, only `output` required.
@@ -47,19 +47,19 @@
 
 ### 4. Roamly public workspace (`/agents/roamly-ai`)
 - **Four tabs:** `Overview · Tasks · Runs · Batches`.
-- **Overview:** description, **Visit Website ↗** to the live Roamly app, public stats (1 suite · 26 tasks · 403 total runs · 81% on latest full batch · judge 3.71), **Run a Task** CTA, latest runs, latest batches.
+- **Overview:** description, **Visit Website ↗** to the live Roamly app, public stats (1 suite · 26 tasks · 52 total runs · 81% on latest full batch with `+2 tasks vs previous full batch (19/26)` · judge 3.71), **Run a Task** CTA, latest runs, latest batches.
 - **Tasks:** `roamly-travel` suite (26 tasks, judge rubric), task library with search/filter. Clicking any task opens the focused **Run & Inspect** workspace with Tasks still highlighted; **All Tasks** (and the sidebar on desktop) takes you back to the library.
 - **Run & Inspect:** task sidebar + task prompt + a compact run bar (Agent · Judge · Run Label · Run Task). As a public visitor the judge checkbox is disabled with an **(owner)** hint — run a task judge-free for free. Click **Owner Token** on the agent page, paste Roamly's owner token, and judge, Edit, Batch, and Delete unlock. After a run: result-first view with **Run Result** header (Pass/Fail · Deterministic checks · Judge · latency · cost · Compare · Export JSON), and `Metrics & Judge | Trace | Response` sub-tabs — SSE trace (`router → flights/hotels/weather/itinerary`), deterministic checks, judge rubric, generic response viewer.
-- **Runs:** header stats from the latest 200 fetched runs (`142 passed (71%) · Judge avg 3.63 / 5`; the registry headline uses the latest full-suite batch), **History | Compare** toggle. History rows have **Inspect**, **Compare**, and (owner only) **Delete**. Compare auto-runs for the selected pair and updates as you change Baseline/Candidate; deep links like `/agents/roamly-ai/compare?baseline=<run>&candidate=<run>` (or the **Compare** button on any run result) open pre-filled and compared.
-- **Batches:** latest full 26-task batch **21/26 passed (80.8%), judge avg 3.71** (lean canonical suite: 15 plans, 5 multi-turn, 6 routing/advice/infeasible cases; includes plan review + one-shot repair and hotel/transit consistency guards); live progress, per-task inspect.
+- **Runs:** header stats from the latest 200 fetched runs (`40 passed (77%) · Judge avg 3.67 / 5`; the registry headline uses the latest full-suite batch), **History | Compare** toggle. History rows have **Inspect**, **Compare**, and (owner only) **Delete**. Compare auto-runs for the selected pair and updates as you change Baseline/Candidate; deep links like `/agents/roamly-ai/compare?baseline=<run>&candidate=<run>` (or the **Compare** button on any run result) open pre-filled and compared.
+- **Batches:** latest full 26-task batch **21/26 passed (80.8%), judge avg 3.71**; previous full batch **19/26 passed (73.1%), judge avg 3.63** is kept in history (lean canonical suite: 15 plans, 5 multi-turn, 6 routing/advice/infeasible cases; includes plan review + one-shot repair and hotel/transit consistency guards); live progress, per-task inspect.
 
 ### 5. Recipe Agent workspace (`/agents/recipe-agent`) — fast, deterministic, free
 - Open `/agents/recipe-agent` → **Tasks** (or **Run a Task** from Overview) → pick `vegan-gluten-free-tacos` → **Run Task** (no judge needed, returns in milliseconds).
 - Trace steps `parse_request → select_recipe → format_answer`, declarative checks, `recipe_quality` judge rubric, structured recipe output.
 - **Runs → Compare:** the latest pair auto-compares immediately in the same Runs tab — no extra tab hop.
-- **Batches:** smoke batch **4/4 passed, judge avg 4.25**; full 8-task suite **8/8 passed, judge avg 4.13**.
+- **Batches:** full 8-task suite **8/8 passed, judge avg 4.13** (smoke/targeted test batches were pruned in the 2027-01-01 cleanup).
 - Talking point: *"Exact same four-tab loop, checks, judge, batches, and compare — built in a separate repo and deployed as an independent service with zero Verdict code changes."*
-- **Registry snapshot:** Roamly 21/26 on its latest full batch (80.8%, judge 3.71; 403 total runs) · Recipe 8/8 on its latest full batch (100%, judge 4.13; 12 total runs).
+- **Registry snapshot:** Roamly 21/26 on its latest full batch (80.8%, judge 3.71; previous full batch 19/26, judge 3.63; 52 total runs) · Recipe 8/8 on its latest full batch (100%, judge 4.13; 8 total runs).
 
 ### 6. If they ask: "Can you add another agent?"
 Yes — live, in about two minutes, with zero Verdict code changes. We keep two extra deterministic agents ready for exactly this:
@@ -83,5 +83,13 @@ Steps:
 - **Transport:** generic `HttpAgent` (JSON + SSE), SSRF guard, configurable auth, bounded retry on gateway/connect errors, brief SSE stream drops, and invalid judge JSON for cold-starting hosts.
 - **Scoring:** declarative checks engine + suite-configured `RubricJudge`.
 - **Workbench:** React/Vite/Router + FastAPI; public registry, per-agent public workspaces (4-tab loop), methodology page, owner-token-gated mutations and judge, deep links for runs/batches/compare, rate limits for everyone.
-- **Storage:** SQLAlchemy on Neon Postgres; agent API keys encrypted at rest; durable runs/batches; Neon snapshot branch + verified local `pg_dump` backups.
+- **Storage:** SQLAlchemy on Neon Postgres; agent API keys encrypted at rest; durable runs/batches; run lists project lightweight summaries in SQL (list views never pull full trace payloads over the wire, keeping Neon Free egress low); registry + newest two full-suite batches per agent retained (60 runs after cleanup); Neon snapshot branch + verified local `pg_dump` backups.
 - **Portability:** same UI/navbar/registry serves Roamly (LLM, streaming, billable) and Recipe Agent (deterministic, separate repo/service); Support Agent and Study Agent are ready to add live on request.
+
+### 9. Honest framing & talking points (if they probe the score)
+
+- **Say the number accurately:** *"Latest full batch: 21/26 (80.8%), judge avg 3.71. The previous full batch was 19/26 (73.1%), judge avg 3.63 — run-to-run variance is roughly ±2–3 tasks, so the honest range is ~73–81%. Deterministic checks passed 26/26 on the latest batch; the five misses are judge-threshold failures."* Do not claim 85%: 85% is 22/26, one task more and inside the noise band.
+- **Failure analysis → generic fixes → before/after:** We traced judge failures to systemic patterns, not destination trivia — multi-turn state loss, hotel base/city conflicts and duplicate properties, missing budget/transport reasoning, pacing, missing origin/start city, and itinerary self-consistency (day counts, return legs, night counts). Each fix landed as a generic, PR-reviewed change: multi-turn state hardening; budget notes + hotel base validation/consistency prompt; single-city stay normalization + rail/road budget notes + pacing; explicit start city as origin; conditional feasibility confirmation only when destination+origin+duration are already complete; plan review + one repair pass with preservation rules; duplicate-hotel guard + stay-type prompt + return-leg/night-count checks. No task IDs, destination names, or eval-specific branching; no rubric/check weakening; no failing tasks dropped. Result: 19 → 19 → 21 of 26 across consecutive full runs (judge avg 3.63 → 3.63 → 3.71), deterministic 26/26 throughout.
+- **Review+repair trade-off:** An LLM reviewer flags concrete plan defects and allows at most one repair, then re-checks; it fails open and has preservation rules so a repair can never drop a requested city/day trip/interest/mode. It is a safety net, not a proven score booster: on 26 tasks it added ~3.5s average latency (16.0s → 19.5s) and ~0.6 LLM calls per task (5.69 → 6.31); targeted prior failures improved 0/7 → 3/7 in the focused check, while full-suite movement was 19 → 19 → 21. Say that plainly if asked about cost/benefit.
+- **Remaining hard tasks (be candid):** `iceland-ring-road-6d` (3.4) — hotel bases at Höfn/Mývatn force a near-full Ring Road in 6 days; `canada-rockies-roadtrip-7d` (2.6) — hotels end in Calgary while the trip starts in Seattle, plus 11–12h drive days; `copenhagen-malmo-family-5d` (2.8) — London→Copenhagen rail is ~16h each way for a 5-day family trip; `greece-islands-9d` (3.2) and `delhi-bali-7d-inr` (3.0) passed in the immediately preceding runs (4.2 / 4.2–3.8) and flip on generation variance. The first three are structural route/hotel-base defects; fixing them properly means letting review trigger a hotel/transit re-plan before regenerating the itinerary — an architectural next iteration, not more prompt tuning.
+- **Why stop here:** the methodology and trajectory are stronger than chasing +1 task: one canonical 26-task suite, deterministic checks 26/26, judge avg 3.71, every change in a public PR, full batch history with visible previous-batch delta, and explicit disclosure of variance and remaining failures.
