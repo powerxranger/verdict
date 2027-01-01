@@ -161,7 +161,8 @@ export function AgentPage({
           </div>
         </section>
       )}
-      <section className="panel agent-header-panel">
+      <div className="agent-masthead">
+      <section className="agent-header-panel">
         <div className="agent-header-main">
           <Link to="/agents" className="back-link">
             {'\u2190'} All Agents
@@ -255,6 +256,7 @@ export function AgentPage({
           Batches
         </NavLink>
       </nav>
+      </div>
 
       <Routes>
         <Route index element={<AgentOverviewTab agent={agent} />} />
@@ -271,17 +273,43 @@ export function AgentPage({
         />
         <Route
           path="run"
-          element={<AgentRunTab agent={agent} config={config} canEdit={canEdit} />}
+          element={
+            <AgentRunTab
+              agent={agent}
+              config={config}
+              canEdit={canEdit}
+              refreshAgents={refreshAgents}
+            />
+          }
         />
         <Route
           path="history"
-          element={<AgentRunsTab agent={agent} canEdit={canEdit} mode="history" />}
+          element={
+            <AgentRunsTab
+              agent={agent}
+              canEdit={canEdit}
+              mode="history"
+              refreshAgents={refreshAgents}
+            />
+          }
         />
         <Route
           path="compare"
-          element={<AgentRunsTab agent={agent} canEdit={canEdit} mode="compare" />}
+          element={
+            <AgentRunsTab
+              agent={agent}
+              canEdit={canEdit}
+              mode="compare"
+              refreshAgents={refreshAgents}
+            />
+          }
         />
-        <Route path="batch" element={<AgentBatchTab agent={agent} canEdit={canEdit} />} />
+        <Route
+          path="batch"
+          element={
+            <AgentBatchTab agent={agent} canEdit={canEdit} refreshAgents={refreshAgents} />
+          }
+        />
         <Route path="*" element={<Navigate to={`/agents/${agent.id}`} replace />} />
       </Routes>
 

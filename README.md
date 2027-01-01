@@ -32,7 +32,7 @@ Live: [verdict-workbench.vercel.app](https://verdict-workbench.vercel.app) · [M
 The Workbench is organized around agents and their own workspaces:
 
 1. **Navbar + public registry** — top navigation has `Home`, an `Agents` menu (All Agents directory + every public agent with pass rate), and `Methodology`; `/agents` is the public directory with search, sort, and transport/access filters, and `/methodology` explains the contract, checks, judge, batches, and metrics
-2. **Home (`/`)** — centered connect/publish card (name, endpoint URL, JSON/SSE mode, optional details/auth/website) with the form as the focal point, followed by an example trace card and a compact 3-step strip linking to `/methodology` and `/agents`
+2. **Home (`/`)** — centered headline and one-line pitch, then the publish form as the main card (beside a short "What you get" card with an example verdict), followed at the bottom by a compact list of public agents (flagship agent first, with pass rate, judge avg, and previous-batch delta)
 3. **Per-agent public workspace (`/agents/<agent_id>/...`)** — four tabs built around a simple loop (pick a task → run → inspect → compare):
    - **Overview** (`/agents/<id>`) — public summary: description, website link, pass rate, judge average, latest runs/batches
    - **Tasks** (`/agents/<id>/tasks`) — suites, task library, suite JSON import, custom tasks, and batch triggers; clicking any task opens the focused **Run & Inspect** workspace (`/agents/<id>/run?task=...`), where the owner can enable judge scoring and public visitors get judge-free runs

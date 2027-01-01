@@ -24,10 +24,9 @@
 
 ### 1. Home + navbar (`/`)
 - **Navbar:** `Verdict` ink-seal brand, `Home`, an `Agents ▾` menu, `Methodology`, and **Publish Agent**. The Agents menu holds **All Agents** plus every public agent with its latest full-batch pass rate — new agents appear there automatically. No GitHub link in the UI — it stays product-focused.
-- **Centered hero:** *"Evaluate any agent."* + one-line subtitle — no meta strip, no competing docs.
-- **Connect an agent (centered card):** Agent Name, Response Mode, Endpoint URL; optional description, website URL, agent ID, API key, auth header/scheme under *Details, authentication & options*. Submitting creates a public workspace and shows the one-time owner token banner.
-- **Example run:** compact generic trace card below the form (`live_eval.trace`: SSE steps → deterministic checks → rubric judge).
-- **3-step strip:** Connect endpoint → Import suite JSON → Run, judge & compare, with **How it works →** (`/methodology`) and **Browse public agents →** (`/agents`).
+- **Hero (centered):** *"Evaluate any agent."* + one-line subtitle, with the publish form immediately below (the navbar **Publish Agent** button jumps to it from anywhere).
+- **Publish an agent (main card):** the form (Agent Name, Response Mode SSE/JSON toggle, Endpoint URL; optional description, website URL, agent ID, API key, auth header/scheme under *Details, authentication & options*) beside the *What you get* card (deterministic checks, rubric judge, trace & compare) with a small clickable example verdict (`rome-date-range-6d · PASS · checks 11/11 · judge 4.2/5 · 25.1s · +2 vs prev`) that opens the Roamly workspace. Submitting creates a public workspace and shows the one-time owner token banner.
+- **Public agents (bottom):** compact rows with agent name, transport, description, task/run counts, previous-batch delta chip, pass rate, and judge avg; Roamly AI is tagged **Featured** and listed first, Recipe Agent second as the portability proof. Clicking a row opens that agent's workspace; **All agents →** opens `/agents`.
 - Talking point: *"The home page is one thing: connect an agent. Contract details and scoring live in Methodology; the public registry shows real results."*
 
 ### 2. Public directory (`/agents`)

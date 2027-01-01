@@ -6,7 +6,15 @@ import { BatchPanel } from '../components/BatchPanel';
 import { Loader } from '../components/Loader';
 import { errorMessage } from '../utils';
 
-export function AgentBatchTab({ agent, canEdit }: { agent: AgentInfo; canEdit: boolean }) {
+export function AgentBatchTab({
+  agent,
+  canEdit,
+  refreshAgents,
+}: {
+  agent: AgentInfo;
+  canEdit: boolean;
+  refreshAgents: () => Promise<void>;
+}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const batchParam = searchParams.get('batch');
@@ -66,6 +74,7 @@ export function AgentBatchTab({ agent, canEdit }: { agent: AgentInfo; canEdit: b
         setSelectedBatch(latest);
         if (latest.status !== 'queued' && latest.status !== 'running') {
           await refreshBatches();
+          refreshAgents().catch(() => {});
         }
       } catch {
         // Ignore transient polling errors; the next tick retries.
@@ -106,6 +115,7 @@ export function AgentBatchTab({ agent, canEdit }: { agent: AgentInfo; canEdit: b
       if (selectedBatch?.id === batchId) setSelectedBatch(null);
       navigate(`/agents/${agent.id}/batch`, { replace: true });
       await refreshBatches();
+      refreshAgents().catch(() => {});
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -122,6 +132,7 @@ export function AgentBatchTab({ agent, canEdit }: { agent: AgentInfo; canEdit: b
   return (
     <div className="agent-tab-stack">
       <BatchPanel
+        agentId={agent.id}
         canEdit={canEdit}
         batches={batches}
         selectedBatch={selectedBatch}

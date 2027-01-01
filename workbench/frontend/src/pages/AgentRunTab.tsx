@@ -11,10 +11,12 @@ export function AgentRunTab({
   agent,
   config,
   canEdit,
+  refreshAgents,
 }: {
   agent: AgentInfo;
   config: ConfigResponse | null;
   canEdit: boolean;
+  refreshAgents: () => Promise<void>;
 }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -176,6 +178,7 @@ export function AgentRunTab({
       setCurrentRun(record);
       setRunLabel('');
       setSearchParams({ task: taskRef(selectedTask) }, { replace: true });
+      refreshAgents().catch(() => {});
     } catch (err) {
       setRunError(errorMessage(err));
     } finally {
@@ -333,7 +336,13 @@ export function AgentRunTab({
                 </div>
               </div>
               <details className="expected-details">
-                <summary>Expected Checks</summary>
+                <summary>
+                  Expected Checks
+                  {Array.isArray(selectedTask.expected?.checks) &&
+                  selectedTask.expected.checks.length > 0
+                    ? ` (${selectedTask.expected.checks.length})`
+                    : ''}
+                </summary>
                 <ExpectedChips task={selectedTask} />
               </details>
             </div>

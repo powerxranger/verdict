@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import type { BatchJob, BatchListItem } from '../types';
 import { formatDate, formatMs, formatScore } from '../format';
 
@@ -17,6 +18,7 @@ function formatCost(value?: number | null): string {
 }
 
 export function BatchPanel({
+  agentId,
   canEdit = true,
   batches,
   selectedBatch,
@@ -27,6 +29,7 @@ export function BatchPanel({
   onInspectRun,
   onRefresh,
 }: {
+  agentId: string;
   canEdit?: boolean;
   batches: BatchListItem[];
   selectedBatch: BatchJob | null;
@@ -165,15 +168,22 @@ export function BatchPanel({
         </section>
       )}
 
-      <section className="panel">
+      <section className="panel list-panel">
         <div className="panel-heading">
           <div>
             <h3>Batch Runs</h3>
-            <p className="muted small">Start a batch from the Tasks tab.</p>
+            <p className="muted small">Run a suite or tier from Tasks.</p>
           </div>
-          <button className="secondary-button compact" onClick={() => void onRefresh()}>
-            Refresh
-          </button>
+          <div className="agent-actions">
+            {canEdit && (
+              <Link className="secondary-button compact" to={`/agents/${agentId}/tasks`}>
+                Start from Tasks
+              </Link>
+            )}
+            <button className="secondary-button compact" onClick={() => void onRefresh()}>
+              Refresh
+            </button>
+          </div>
         </div>
         {batches.length === 0 ? (
           <div className="empty-note">
@@ -191,7 +201,6 @@ export function BatchPanel({
                     <span className={statusPillClass(batch.status)}>{statusLabel(batch.status)}</span>
                     <strong>{batch.label}</strong>
                     <span className="chip">{batch.suite_name}</span>
-                    <span className="chip">{batch.agent_name}</span>
                   </div>
                   <div className="meta-line">
                     <span>

@@ -26,6 +26,14 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
   const [error, setError] = useState('');
   const autoPair = useRef('');
 
+  const runOptionLabel = (run: RunListItem) => {
+    const parts = [run.task_id, formatDate(run.created_at), run.summary?.passed ? 'PASS' : 'FAIL'];
+    if (run.summary?.judge_score_5 != null) {
+      parts.push(`judge ${formatScore(run.summary.judge_score_5)}`);
+    }
+    return parts.join(' \u00b7 ');
+  };
+
   useEffect(() => {
     if (runs.length === 0) return;
     const ids = new Set(runs.map((run) => run.id));
@@ -33,7 +41,12 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
     if (!nextCandidate || !ids.has(nextCandidate)) nextCandidate = runs[0]?.id || '';
     let nextBaseline = baselineId;
     if (!nextBaseline || !ids.has(nextBaseline) || nextBaseline === nextCandidate) {
-      nextBaseline = runs.find((run) => run.id !== nextCandidate)?.id || runs[0]?.id || '';
+      const candidateRun = runs.find((run) => run.id === nextCandidate);
+      const sameTask = runs.find(
+        (run) => run.id !== nextCandidate && run.task_id === candidateRun?.task_id
+      );
+      nextBaseline =
+        sameTask?.id || runs.find((run) => run.id !== nextCandidate)?.id || nextCandidate;
     }
     if (nextCandidate !== candidateId) setCandidateId(nextCandidate);
     if (nextBaseline !== baselineId) setBaselineId(nextBaseline);
@@ -127,7 +140,7 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
             <select value={baselineId} onChange={(event) => changeBaseline(event.target.value)}>
               {runs.map((run) => (
                 <option key={run.id} value={run.id}>
-                  {run.label} · {run.task_id} · {formatDate(run.created_at)}
+                  {runOptionLabel(run)}
                 </option>
               ))}
             </select>
@@ -137,14 +150,11 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
             <select value={candidateId} onChange={(event) => changeCandidate(event.target.value)}>
               {runs.map((run) => (
                 <option key={run.id} value={run.id}>
-                  {run.label} · {run.task_id} · {formatDate(run.created_at)}
+                  {runOptionLabel(run)}
                 </option>
               ))}
             </select>
           </label>
-          <button className="primary-button" disabled={!canCompare || loading} onClick={handleCompare}>
-            {loading ? 'Comparing…' : 'Compare Runs'}
-          </button>
         </div>
         {!canCompare && <div className="empty-note">Choose two different runs.</div>}
         {error && <div className="error-box">{error}</div>}
@@ -152,7 +162,7 @@ export function CompareView({ runs, onInspect, runHref }: CompareViewProps) {
 
       {loading && !result && !error && (
         <div className="panel empty-panel">
-          <p className="muted">Comparing runs?</p>
+          <p className="muted">Comparing runs…</p>
         </div>
       )}
 

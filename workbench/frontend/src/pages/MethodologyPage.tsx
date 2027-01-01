@@ -48,8 +48,18 @@ export function MethodologyPage() {
         </p>
       </div>
 
-      <div className="methodology-grid">
-        <section className="panel methodology-card">
+      <div className="methodology-sheet panel">
+        <nav className="methodology-toc" aria-label="Methodology sections">
+          <span className="methodology-toc-label">Contents</span>
+          <a href="#contract">01 Contract</a>
+          <a href="#checks">02 Checks</a>
+          <a href="#judge">03 Judge</a>
+          <a href="#runs">04 Runs &amp; batches</a>
+          <a href="#registry">05 Registry</a>
+        </nav>
+
+        <div className="methodology-grid">
+        <section className="methodology-card" id="contract">
           <h2>The Agent Contract</h2>
           <p>
             An agent is any HTTP endpoint that accepts a task and returns a result. Verdict sends one
@@ -71,7 +81,7 @@ Accept: text/event-stream
  "expected":{"checks":[...]}, "metadata":{...}}`}</pre>
         </section>
 
-        <section className="panel methodology-card">
+        <section className="methodology-card" id="checks">
           <h2>Declarative Checks</h2>
           <p>
             Each task in a suite carries a list of checks in <code>expected.checks</code>. Paths are
@@ -92,10 +102,10 @@ Accept: text/event-stream
             code: importing a new suite JSON adds new checks without changing Verdict.
           </p>
         </section>
-      </div>
+        </div>
 
-      <div className="methodology-grid">
-        <section className="panel methodology-card">
+        <div className="methodology-grid">
+        <section className="methodology-card" id="judge">
           <h2>The Rubric Judge</h2>
           <p>
             Suites can declare a judge rubric with named criteria, a system prompt, and an optional{' '}
@@ -123,7 +133,7 @@ Accept: text/event-stream
           </ul>
         </section>
 
-        <section className="panel methodology-card">
+        <section className="methodology-card" id="runs">
           <h2>Runs, Tiers, and Batches</h2>
           <ul className="methodology-list">
             <li>
@@ -147,11 +157,11 @@ Accept: text/event-stream
             </li>
           </ul>
         </section>
-      </div>
+        </div>
 
-      <section className="panel methodology-card methodology-wide">
-        <h2>Reading the Registry</h2>
-        <div className="methodology-grid methodology-grid-inner">
+        <section className="methodology-card methodology-wide" id="registry">
+          <h2>Reading the Registry</h2>
+          <div className="methodology-grid methodology-grid-inner">
           <div>
             <h3>Pass Rate</h3>
             <p className="muted">
@@ -178,8 +188,9 @@ Accept: text/event-stream
               and are recorded on the run.
             </p>
           </div>
-        </div>
-      </section>
+          </div>
+        </section>
+      </div>
 
       <div className="methodology-foot">
         <Link className="primary-button compact" to="/agents">

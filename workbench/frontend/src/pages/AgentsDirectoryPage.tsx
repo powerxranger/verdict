@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AgentInfo } from '../types';
-import { formatDate, formatScore, previousFullBatchDelta } from '../format';
+import { formatDate, previousFullBatchDelta } from '../format';
 import { AgentMonogram } from '../components/AgentMonogram';
 
 type SortKey = 'default' | 'name' | 'pass_rate' | 'judge' | 'runs' | 'last_run';
@@ -35,12 +35,6 @@ function compareLastRun(a: AgentInfo, b: AgentInfo): number {
 
 function byName(a: AgentInfo, b: AgentInfo): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-}
-
-function BatchDelta({ agent }: { agent: AgentInfo }) {
-  const delta = previousFullBatchDelta(agent);
-  if (!delta) return null;
-  return <span className={`stat-delta ${delta.tone}`}>{delta.compactLabel}</span>;
 }
 
 function sortAgents(agents: AgentInfo[], sort: SortKey): AgentInfo[] {
@@ -114,11 +108,11 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
   return (
     <div className="directory-page">
       <div className="page-intro">
-        <div className="eyebrow">Public Registry</div>
+        <div className="eyebrow">Public registry</div>
         <h1>Agents</h1>
         <p className="muted">
-          Every agent workspace and its evaluation results are public. Open any agent to inspect its
-          tasks, runs, judge scores, and comparisons.{' '}
+          Every agent workspace and its evaluation results are public. Open any agent to inspect
+          its tasks, runs, judge scores, and comparisons.{' '}
           <Link className="link-button" to="/methodology">
             How scoring works {'\u2192'}
           </Link>
@@ -131,8 +125,8 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
           <p className="muted">Connect an agent from the home page to publish its workspace.</p>
         </div>
       ) : (
-        <>
-          <section className="panel directory-toolbar" aria-label="Search, sort, and filter agents">
+        <section className="panel directory-board">
+          <div className="directory-toolbar" aria-label="Search, sort, and filter agents">
             <div className="directory-search">
               <input
                 className="search-input"
@@ -182,7 +176,7 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
                 </select>
               </label>
             </div>
-          </section>
+          </div>
 
           <div className="directory-summary">
             <span className="muted small">
@@ -197,7 +191,7 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
           </div>
 
           {visibleAgents.length === 0 ? (
-            <div className="panel empty-panel">
+            <div className="empty-panel directory-empty">
               <h3>No agents match these filters</h3>
               <p className="muted">Try a different search term, transport, or access filter.</p>
               <button type="button" className="secondary-button compact" onClick={clearFilters}>
@@ -206,100 +200,81 @@ export function AgentsDirectoryPage({ agents }: { agents: AgentInfo[] }) {
             </div>
           ) : (
             <div className="directory-list">
-              {visibleAgents.map((agent) => (
-                <article key={agent.id} className="panel directory-row">
-                  <div className="directory-main">
-                    <div className="directory-identity">
-                      <AgentMonogram agent={agent} size="md" />
-                      <div className="directory-identity-text">
-                        <div className="directory-title-row">
-                          <h2>
-                            <Link to={`/agents/${agent.id}`}>{agent.name}</Link>
-                          </h2>
-                          <span className="badge">{agent.stream ? 'SSE' : 'JSON'}</span>
-                          {agent.has_auth && <span className="badge">Auth</span>}
+              {visibleAgents.map((agent) => {
+                const pct = agent.pass_rate != null ? Math.round(agent.pass_rate * 100) : null;
+                const judge =
+                  agent.judge_avg_5 != null ? agent.judge_avg_5.toFixed(2) : '\u2014';
+                const delta = previousFullBatchDelta(agent);
+                return (
+                  <article key={agent.id} className="directory-row">
+                    <div className="directory-main">
+                      <div className="directory-identity">
+                        <AgentMonogram agent={agent} size="md" />
+                        <div className="directory-identity-text">
+                          <div className="directory-title-row">
+                            <h2>
+                              <Link to={`/agents/${agent.id}`}>{agent.name}</Link>
+                            </h2>
+                            <span className="badge">{agent.stream ? 'SSE' : 'JSON'}</span>
+                            {agent.has_auth && <span className="badge">Auth</span>}
+                          </div>
+                          {agent.description && (
+                            <p className="directory-desc">{agent.description}</p>
+                          )}
+                          <div className="directory-meta">
+                            <span className="mono" title={agent.base_url}>
+                              {agent.base_url}
+                            </span>
+                            {agent.website_url && (
+                              <a
+                                className="inline-site-link"
+                                href={agent.website_url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Website {'\u2197'}
+                              </a>
+                            )}
+                          </div>
                         </div>
-                        {agent.description && (
-                          <p className="directory-desc">{agent.description}</p>
-                        )}
-                        <div className="directory-url mono" title={agent.base_url}>
-                          {agent.base_url}
-                        </div>
-                        {agent.website_url && (
-                          <a
-                            className="inline-site-link"
-                            href={agent.website_url}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Visit website {'\u2197'}
-                          </a>
-                        )}
                       </div>
                     </div>
-                  </div>
-                  <div className="directory-stats">
-                    <div>
-                      <span>Suites</span>
-                      <strong>{agent.suite_count ?? 0}</strong>
+                    <div className="directory-stats">
+                      <div className="dir-stat">
+                        <strong>{pct != null ? `${pct}%` : '\u2014'}</strong>
+                        <small>pass rate</small>
+                      </div>
+                      <div className="dir-stat">
+                        <strong>
+                          {judge}
+                          {agent.judge_avg_5 != null && <em>/5</em>}
+                        </strong>
+                        <small>judge avg</small>
+                      </div>
                     </div>
-                    <div>
-                      <span>Tasks</span>
-                      <strong>{agent.task_count ?? 0}</strong>
-                    </div>
-                    <div>
-                      <span>Total Runs</span>
-                      <strong>{agent.total_run_count ?? agent.run_count ?? 0}</strong>
-                    </div>
-                    <div className="stat-highlight">
-                      <span>Pass Rate</span>
-                      <strong>
-                        {agent.pass_rate != null
-                          ? `${Math.round(agent.pass_rate * 100)}%`
-                          : '\u2014'}
-                      </strong>
-                      {agent.pass_rate != null && (
-                        <span className="stat-meter" aria-hidden="true">
-                          <span
-                            style={{
-                              width: `${Math.round(agent.pass_rate * 100)}%`,
-                              background: 'var(--good)',
-                            }}
-                          />
-                        </span>
+                    <div className="directory-foot">
+                      <span className="dir-facts">
+                        {agent.task_count ?? 0} tasks {'\u00b7'}{' '}
+                        {agent.total_run_count ?? agent.run_count ?? 0} runs
+                      </span>
+                      {delta && (
+                        <span className={`kiss-delta ${delta.tone}`}>{delta.compactLabel}</span>
                       )}
-                      <BatchDelta agent={agent} />
+                      <span className="dir-last">
+                        {agent.last_run_at
+                          ? `Last run ${formatDate(agent.last_run_at)}`
+                          : 'No runs yet'}
+                      </span>
+                      <Link className="directory-open" to={`/agents/${agent.id}`}>
+                        Open <span aria-hidden="true">{'\u2192'}</span>
+                      </Link>
                     </div>
-                    <div className="stat-highlight">
-                      <span>Judge Avg</span>
-                      <strong>{formatScore(agent.judge_avg_5)}</strong>
-                      {agent.judge_avg_5 != null && (
-                        <span className="stat-meter" aria-hidden="true">
-                          <span
-                            style={{
-                              width: `${Math.min(100, (agent.judge_avg_5 / 5) * 100)}%`,
-                              background: 'var(--rust)',
-                            }}
-                          />
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="directory-foot">
-                    <span className="muted small">
-                      {agent.last_run_at
-                        ? `Last run ${formatDate(agent.last_run_at)}`
-                        : 'No runs yet'}
-                    </span>
-                    <Link className="primary-button compact" to={`/agents/${agent.id}`}>
-                      Open Workspace
-                    </Link>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
-        </>
+        </section>
       )}
     </div>
   );

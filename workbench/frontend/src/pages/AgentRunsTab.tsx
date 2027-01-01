@@ -11,15 +11,18 @@ export function AgentRunsTab({
   agent,
   canEdit,
   mode,
+  refreshAgents,
 }: {
   agent: AgentInfo;
   canEdit: boolean;
   mode: 'history' | 'compare';
+  refreshAgents: () => Promise<void>;
 }) {
   const navigate = useNavigate();
   const [runs, setRuns] = useState<RunListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [visibleCount, setVisibleCount] = useState(25);
 
   const load = async () => {
     try {
@@ -35,6 +38,7 @@ export function AgentRunsTab({
 
   useEffect(() => {
     setLoading(true);
+    setVisibleCount(25);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent.id]);
@@ -58,18 +62,24 @@ export function AgentRunsTab({
     try {
       await workbenchApi.deleteRun(runId);
       await load();
+      refreshAgents().catch(() => {});
     } catch (err) {
       setError(errorMessage(err));
     }
   };
 
   const compareHref = (runId: string) => {
-    const other = runs.find((run) => run.id !== runId);
+    const run = runs.find((item) => item.id === runId);
+    const other =
+      runs.find((item) => item.id !== runId && run && item.task_id === run.task_id) ||
+      runs.find((item) => item.id !== runId);
     if (!other) {
       return `/agents/${agent.id}/compare?candidate=${encodeURIComponent(runId)}`;
     }
     return `/agents/${agent.id}/compare?baseline=${encodeURIComponent(other.id)}&candidate=${encodeURIComponent(runId)}`;
   };
+
+  const visibleRuns = runs.slice(0, visibleCount);
 
   if (loading) {
     return (
@@ -138,27 +148,28 @@ export function AgentRunsTab({
           </div>
         </div>
       ) : (
-        <section className="panel">
+        <section className="panel list-panel">
           <div className="history-list">
-            {runs.map((run) => (
+            {visibleRuns.map((run) => (
               <div key={run.id} className="history-card">
                 <div className="history-main">
                   <div className="history-top">
                     <span className={`pill ${run.summary?.passed ? 'pill-pass' : 'pill-fail'}`}>
                       {run.summary?.passed ? 'Pass' : 'Fail'}
                     </span>
-                    <strong>{run.label}</strong>
-                    <span className="chip mono">{run.task_id}</span>
-                    {run.task_suite && <span className="meta-text">{run.task_suite}</span>}
+                    <strong className="mono">{run.task_id}</strong>
                     {run.batch_id && <span className="badge badge-accent">Batch</span>}
+                    {run.task_suite && <span className="meta-text">{run.task_suite}</span>}
+                    <span className="history-date">{formatDate(run.created_at)}</span>
                   </div>
                   <div className="meta-line">
-                    <span>{formatDate(run.created_at)}</span>
                     <span>
-                      Deterministic {run.summary?.deterministic_passed_count}/
+                      Det {run.summary?.deterministic_passed_count}/
                       {run.summary?.deterministic_total}
                     </span>
-                    {run.judge && <span>Judge {formatScore(run.summary?.judge_score_5)}</span>}
+                    {run.summary?.judge_score_5 != null && (
+                      <span>Judge {formatScore(run.summary.judge_score_5)}</span>
+                    )}
                     <span>{formatMs(run.summary?.latency_ms)}</span>
                   </div>
                   <div className="history-prompt">{run.task_prompt}</div>
@@ -189,6 +200,17 @@ export function AgentRunsTab({
               </div>
             ))}
           </div>
+          {runs.length > visibleCount && (
+            <div className="runs-more">
+              <button
+                type="button"
+                className="secondary-button compact"
+                onClick={() => setVisibleCount((count) => count + 25)}
+              >
+                Show more ({runs.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

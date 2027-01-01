@@ -196,10 +196,10 @@ export function RunDetail({ run }: { run: RunRecord }) {
           <span className="summary-chip">
             Deterministic {summary.deterministic_passed_count}/{summary.deterministic_total}
           </span>
-          {run.judge && (
+          {run.judge && summary.judge_score_5 != null && (
             <span className="summary-chip">
               Judge {formatScore(summary.judge_score_5)}
-              {summary.judge_passed === false ? ' · Below Threshold' : ''}
+              {summary.judge_passed === false ? ' \u00b7 Below Threshold' : ''}
             </span>
           )}
           <span className="summary-chip">{formatMs(summary.latency_ms)}</span>
@@ -270,7 +270,7 @@ export function RunDetail({ run }: { run: RunRecord }) {
               {summary.judge_model && <span className="muted small mono">{summary.judge_model}</span>}
             </div>
             {summary.judge_error && <div className="error-box">{summary.judge_error}</div>}
-            {run.judge ? (
+            {run.judge && summary.judge_score_5 != null ? (
               <>
                 <div className="judge-headline">
                   <div className="judge-score">{formatScore(summary.judge_score_5)}</div>
@@ -312,9 +312,13 @@ export function RunDetail({ run }: { run: RunRecord }) {
                   </div>
                 )}
               </>
+            ) : run.judge ? (
+              <div className="empty-note">
+                Judge was not scored for this run (gate not met or judge skipped).
+              </div>
             ) : (
               <div className="empty-note">
-                Judge scoring was not applied to this run (deterministic checks only).
+                Judge scoring was not enabled for this run {'\u2014'} deterministic checks only.
               </div>
             )}
           </section>
