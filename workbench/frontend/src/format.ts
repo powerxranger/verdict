@@ -2,21 +2,31 @@ import type { AgentInfo } from './types';
 
 export type BatchDeltaTone = 'up' | 'down' | 'flat';
 
-export function previousFullBatchDelta(
-  agent: AgentInfo,
-): { label: string; tone: BatchDeltaTone } | null {
+export type BatchDelta = {
+  label: string;
+  compactLabel: string;
+  tone: BatchDeltaTone;
+};
+
+export function previousFullBatchDelta(agent: AgentInfo): BatchDelta | null {
   if (agent.stats_basis !== 'latest_full_batch') return null;
   const previous = agent.previous_full_batch;
   if (!previous || agent.passed_runs == null || !previous.run_count) return null;
   const diff = agent.passed_runs - previous.passed_runs;
   const previousLabel = `${previous.passed_runs}/${previous.run_count}`;
   if (diff === 0) {
-    return { label: `Same as previous full batch (${previousLabel})`, tone: 'flat' };
+    return {
+      label: `Same as previous full batch (${previousLabel})`,
+      compactLabel: `Same as prev (${previousLabel})`,
+      tone: 'flat',
+    };
   }
   const sign = diff > 0 ? '+' : '\u2212';
   const abs = Math.abs(diff);
+  const taskLabel = `task${abs === 1 ? '' : 's'}`;
   return {
-    label: `${sign}${abs} task${abs === 1 ? '' : 's'} vs previous full batch (${previousLabel})`,
+    label: `${sign}${abs} ${taskLabel} vs previous full batch (${previousLabel})`,
+    compactLabel: `${sign}${abs} ${taskLabel} vs prev (${previousLabel})`,
     tone: diff > 0 ? 'up' : 'down',
   };
 }

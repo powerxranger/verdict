@@ -40,7 +40,7 @@ function byName(a: AgentInfo, b: AgentInfo): number {
 function BatchDelta({ agent }: { agent: AgentInfo }) {
   const delta = previousFullBatchDelta(agent);
   if (!delta) return null;
-  return <span className={`stat-delta ${delta.tone}`}>{delta.label}</span>;
+  return <span className={`stat-delta ${delta.tone}`}>{delta.compactLabel}</span>;
 }
 
 function sortAgents(agents: AgentInfo[], sort: SortKey): AgentInfo[] {
