@@ -1,3 +1,26 @@
+import type { AgentInfo } from './types';
+
+export type BatchDeltaTone = 'up' | 'down' | 'flat';
+
+export function previousFullBatchDelta(
+  agent: AgentInfo,
+): { label: string; tone: BatchDeltaTone } | null {
+  if (agent.stats_basis !== 'latest_full_batch') return null;
+  const previous = agent.previous_full_batch;
+  if (!previous || agent.passed_runs == null || !previous.run_count) return null;
+  const diff = agent.passed_runs - previous.passed_runs;
+  const previousLabel = `${previous.passed_runs}/${previous.run_count}`;
+  if (diff === 0) {
+    return { label: `Same as previous full batch (${previousLabel})`, tone: 'flat' };
+  }
+  const sign = diff > 0 ? '+' : '\u2212';
+  const abs = Math.abs(diff);
+  return {
+    label: `${sign}${abs} task${abs === 1 ? '' : 's'} vs previous full batch (${previousLabel})`,
+    tone: diff > 0 ? 'up' : 'down',
+  };
+}
+
 export function formatMs(value?: number | null): string {
   if (value === null || value === undefined) return '—';
   if (value < 1000) return `${Math.round(value)} ms`;
