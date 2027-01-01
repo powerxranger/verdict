@@ -34,7 +34,10 @@ def test_validate_declarative_checks_accepts_supported_shapes() -> None:
         {"name": "d", "type": "min_length", "path": "output.answer", "min": 10},
         {"name": "e", "type": "array_length_equals", "path": "output.items", "value": 2},
         {"name": "f", "type": "array_length_min", "path": "output.items", "min": 1},
+        {"name": "f2", "type": "array_length_max", "path": "output.items", "max": 5},
         {"name": "g", "type": "contains_all", "path": "$text", "values": ["Paris"], "fold": True},
+        {"name": "g2", "type": "not_contains", "path": "output.items", "values": ["peanut"], "fold": True},
+        {"name": "g3", "type": "max_value", "path": "output.time_minutes", "value": 10},
         {"name": "h", "type": "non_empty", "paths": ["output.a"], "any_of": [["output.b", "output.c"]]},
     ]
     assert validate_declarative_checks(checks) == checks
@@ -48,7 +51,10 @@ def test_validate_declarative_checks_rejects_bad_shapes() -> None:
         [{"name": "a", "type": "equals", "path": "output.x"}],
         [{"name": "a", "type": "min_length", "path": "output.x", "min": -1}],
         [{"name": "a", "type": "array_length_equals", "path": "output.x", "value": "2"}],
+        [{"name": "a", "type": "array_length_max", "path": "output.x", "max": -1}],
+        [{"name": "a", "type": "max_value", "path": "output.x", "value": "10"}],
         [{"name": "a", "type": "contains_all", "values": []}],
+        [{"name": "a", "type": "not_contains", "values": []}],
         [{"name": "a", "type": "non_empty"}],
         [{"name": "a", "type": "equals", "path": "output.x", "value": 1, "name": ""}],
     ]
@@ -65,6 +71,9 @@ def test_declarative_checks_pass_on_expected_output() -> None:
         {"name": "answer_present", "type": "min_length", "path": "output.answer", "min": 10},
         {"name": "itinerary_day_count", "type": "array_length_equals", "path": "output.plan.days", "value": 2},
         {"name": "min_days", "type": "array_length_min", "path": "output.plan.days", "min": 1},
+        {"name": "max_days", "type": "array_length_max", "path": "output.plan.days", "max": 2},
+        {"name": "time_ok", "type": "max_value", "path": "output.time_minutes", "value": 10},
+        {"name": "no_peanut", "type": "not_contains", "path": "output.ingredients", "values": ["peanut"], "fold": True},
         {
             "name": "destinations_covered",
             "type": "contains_all",
@@ -82,6 +91,8 @@ def test_declarative_checks_pass_on_expected_output() -> None:
     output = {
         "response_type": "plan",
         "answer": "Two days in Reykjavík and Paris with a full plan.",
+        "time_minutes": 8,
+        "ingredients": ["rice", "beans"],
         "plan": {
             "overview": "Nordic and French cities",
             "days": [{"title": "Day 1"}, {"title": "Day 2"}],
@@ -98,6 +109,9 @@ def test_declarative_checks_pass_on_expected_output() -> None:
         "answer_present",
         "itinerary_day_count",
         "min_days",
+        "max_days",
+        "time_ok",
+        "no_peanut",
         "destinations_covered",
         "plan_sections_complete",
     }
@@ -111,6 +125,9 @@ def test_declarative_checks_report_failures_and_partial_scores() -> None:
         {"name": "plan_present", "type": "truthy", "path": "output.plan"},
         {"name": "answer_present", "type": "min_length", "path": "output.answer", "min": 40},
         {"name": "itinerary_day_count", "type": "array_length_equals", "path": "output.plan.days", "value": 3},
+        {"name": "max_days", "type": "array_length_max", "path": "output.plan.days", "max": 0},
+        {"name": "time_ok", "type": "max_value", "path": "output.time_minutes", "value": 5},
+        {"name": "no_peanut", "type": "not_contains", "path": "output.ingredients", "values": ["peanut", "almond"], "fold": True},
         {
             "name": "destinations_covered",
             "type": "contains_all",
@@ -129,6 +146,8 @@ def test_declarative_checks_report_failures_and_partial_scores() -> None:
     output = {
         "response_type": "conversation",
         "answer": "Short answer.",
+        "time_minutes": 12,
+        "ingredients": ["peanut butter", "toast"],
         "plan": {"overview": "Something", "days": [{"title": "Day 1"}]},
     }
     metrics = _score(checks, output, metadata={"intents": ["off_topic"]})
@@ -139,6 +158,11 @@ def test_declarative_checks_report_failures_and_partial_scores() -> None:
     assert metrics["plan_present"].passed is True
     assert metrics["answer_present"].passed is False
     assert metrics["itinerary_day_count"].passed is False
+    assert metrics["max_days"].passed is False
+    assert metrics["time_ok"].passed is False
+    assert metrics["no_peanut"].passed is False
+    assert metrics["no_peanut"].score == pytest.approx(0.5)
+    assert "peanut" in (metrics["no_peanut"].detail or "")
     assert metrics["destinations_covered"].passed is False
     assert metrics["destinations_covered"].score == 0.0
     assert "missing" in (metrics["destinations_covered"].detail or "")

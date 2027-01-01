@@ -40,7 +40,7 @@
 
 ### 3. Methodology (`/methodology`)
 - Contract: one POST, JSON or SSE, only `output` required.
-- Declarative checks: `equals`, `truthy`, `min_length`, `array_length_*`, `contains_all`, `non_empty` over dotted paths and `$text`.
+- Declarative checks: `equals`, `truthy`, `min_length`, `array_length_*`, `max_value`, `contains_all`, `not_contains`, `non_empty` over dotted paths and `$text`.
 - Rubric judge: criteria scored 1–5, `when` gating, threshold default 3.5, overall score = mean of criteria; pass = all deterministic checks plus judge ≥ threshold (or judge skipped by gate).
 - Registry metrics: Pass Rate and Judge Avg describe the agent's latest completed full-suite batch (all tasks in its current suite); before any full batch exists they fall back to all persisted runs. Older batches stay in the Batches history without dragging the headline down after the agent improves.
 - Public results, hashed owner tokens, encrypted agent keys, no admin account, and gateway-error retries explained in one place.

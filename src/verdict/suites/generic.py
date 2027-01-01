@@ -11,8 +11,11 @@ and/or a generic ``checks`` list:
 - ``equals`` / ``last_equals`` — dotted path value (or last list item) equality
 - ``truthy`` — path exists and is non-empty
 - ``min_length`` — string at path has at least ``min`` characters
-- ``array_length_equals`` / ``array_length_min`` — list length constraints
+- ``array_length_equals`` / ``array_length_min`` / ``array_length_max`` — list length constraints
+- ``max_value`` — numeric value at ``path`` is at most ``value``
 - ``contains_all`` — every value appears in the text at ``path``
+  (``$text`` means the flattened output text; ``fold`` strips accents + case)
+- ``not_contains`` — none of ``values`` appears in the text at ``path``
   (``$text`` means the flattened output text; ``fold`` strips accents + case)
 - ``non_empty`` — all ``paths`` non-empty and at least one path in each
   ``any_of`` group non-empty
@@ -39,7 +42,10 @@ SUPPORTED_CHECKS = {
     "min_length",
     "array_length_equals",
     "array_length_min",
+    "array_length_max",
+    "max_value",
     "contains_all",
+    "not_contains",
     "non_empty",
 }
 
@@ -76,14 +82,24 @@ def validate_declarative_checks(checks: Any) -> list[dict[str, Any]]:
             min_len = check.get("min")
             if isinstance(min_len, bool) or not isinstance(min_len, (int, float)) or min_len < 0:
                 raise ValueError(f"expected.checks[{index}].min must be a non-negative number.")
-        elif kind in {"array_length_equals", "array_length_min"}:
+        elif kind in {"array_length_equals", "array_length_min", "array_length_max"}:
             if not isinstance(check.get("path"), str) or not check["path"].strip():
                 raise ValueError(f"expected.checks[{index}].path is required.")
-            key = "value" if kind == "array_length_equals" else "min"
+            key = {
+                "array_length_equals": "value",
+                "array_length_min": "min",
+                "array_length_max": "max",
+            }[kind]
             raw = check.get(key)
             if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
                 raise ValueError(f"expected.checks[{index}].{key} must be a non-negative integer.")
-        elif kind == "contains_all":
+        elif kind == "max_value":
+            if not isinstance(check.get("path"), str) or not check["path"].strip():
+                raise ValueError(f"expected.checks[{index}].path is required.")
+            raw = check.get("value")
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                raise ValueError(f"expected.checks[{index}].value must be a number.")
+        elif kind in {"contains_all", "not_contains"}:
             path = check.get("path", "$text")
             if not isinstance(path, str) or not path.strip():
                 raise ValueError(f"expected.checks[{index}].path must be a non-empty string.")
@@ -264,7 +280,7 @@ def _evaluate_check(
                 detail=f"length={length} min={minimum}",
             )
 
-        if kind in {"array_length_equals", "array_length_min"}:
+        if kind in {"array_length_equals", "array_length_min", "array_length_max"}:
             path = str(check["path"])
             actual = _resolve_path(context, path)
             if not isinstance(actual, list):
@@ -279,10 +295,29 @@ def _evaluate_check(
                 wanted = int(check["value"])
                 passed = length == wanted
                 detail = f"expected={wanted} got={length}"
-            else:
+            elif kind == "array_length_min":
                 minimum = int(check["min"])
                 passed = length >= minimum
                 detail = f"min={minimum} got={length}"
+            else:
+                maximum = int(check["max"])
+                passed = length <= maximum
+                detail = f"max={maximum} got={length}"
+            return metric(name, passed=passed, score=1.0 if passed else 0.0, detail=detail)
+
+        if kind == "max_value":
+            path = str(check["path"])
+            wanted = float(check["value"])
+            actual = _resolve_path(context, path)
+            if isinstance(actual, bool) or not isinstance(actual, (int, float)):
+                return metric(
+                    name,
+                    passed=False,
+                    score=0.0,
+                    detail=f"path {path!r} is not a number: {actual!r}",
+                )
+            passed = float(actual) <= wanted
+            detail = f"expected<={check['value']!r} got={actual!r}"
             return metric(name, passed=passed, score=1.0 if passed else 0.0, detail=detail)
 
         if kind == "contains_all":
@@ -310,6 +345,33 @@ def _evaluate_check(
             passed = not missing
             score = len(found) / len(values) if values else 1.0
             detail = f"found={found}" + (f" missing={missing}" if missing else "")
+            return metric(name, passed=passed, score=score, detail=detail)
+
+        if kind == "not_contains":
+            path = str(check.get("path") or "$text")
+            values = [str(item) for item in check.get("values") or []]
+            fold = bool(check.get("fold"))
+            raw = _path_value(context, path)
+            if raw is _MISSING:
+                return metric(
+                    name,
+                    passed=False,
+                    score=0.0,
+                    detail=f"missing path {path!r}",
+                )
+            haystack = raw if isinstance(raw, str) else _text_blob(raw)
+            haystack_folded = _fold(haystack) if fold else haystack.lower()
+            present: list[str] = []
+            absent: list[str] = []
+            for value in values:
+                needle = _fold(value) if fold else value.lower()
+                if needle in haystack_folded:
+                    present.append(value)
+                else:
+                    absent.append(value)
+            passed = not present
+            score = len(absent) / len(values) if values else 1.0
+            detail = f"present={present}" if present else "none found"
             return metric(name, passed=passed, score=score, detail=detail)
 
         if kind == "non_empty":

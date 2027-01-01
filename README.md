@@ -117,7 +117,10 @@ A task's `expected.checks` list is evaluated against `{output, metadata}` dotted
 | `min_length` | `path`, `min` | string at path has at least `min` chars |
 | `array_length_equals` | `path`, `value` | list length equals value |
 | `array_length_min` | `path`, `min` | list length at least `min` |
+| `array_length_max` | `path`, `max` | list length at most `max` |
+| `max_value` | `path`, `value` | numeric value at path is at most `value` |
 | `contains_all` | `path` (`$text` default), `values`, `fold` | every value appears in text at path; `fold: true` ignores accents + case |
+| `not_contains` | `path` (`$text` default), `values`, `fold` | none of `values` appears in text at path |
 | `non_empty` | `paths`, `any_of` | all `paths` non-empty and at least one path in each `any_of` group non-empty |
 
 Legacy convenience keys are also supported: `must_mention`, `must_not_mention`, `regex`, `fields`. A baseline `output_present` metric is always included.

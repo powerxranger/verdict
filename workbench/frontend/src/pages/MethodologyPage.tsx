@@ -15,11 +15,19 @@ const CHECKS: Array<{ type: string; detail: string }> = [
   },
   {
     type: 'array_length_equals',
-    detail: 'List at a path must have exactly value items; array_length_min checks a minimum length.',
+    detail: 'List at a path must have exactly value items; array_length_min / array_length_max check length bounds.',
+  },
+  {
+    type: 'max_value',
+    detail: 'Numeric value at a path must be less than or equal to value.',
   },
   {
     type: 'contains_all',
     detail: 'Every value must appear in the text at a path; $text flattens the output, fold ignores case.',
+  },
+  {
+    type: 'not_contains',
+    detail: 'None of values may appear in the text at a path; useful for allergen and exclusion checks.',
   },
   {
     type: 'non_empty',
